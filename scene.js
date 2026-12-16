@@ -39,20 +39,20 @@ const CUSTOM_SLOTS_WIDE = [
   { x: 7.4, z: -2.45 },
 ];
 const DESK_SLOTS_COMPACT = [
-  { x: -4.35, z: 2.3 },
-  { x: 0, z: 2.3 },
-  { x: 4.35, z: 2.3 },
-  { x: -4.35, z: -0.9 },
-  { x: 0, z: -0.9 },
-  { x: 4.35, z: -0.9 },
+  { x: -2.6, z: 2.6 },
+  { x: 2.6, z: 2.6 },
+  { x: -2.6, z: -0.3 },
+  { x: 2.6, z: -0.3 },
+  { x: -2.6, z: -3.2 },
+  { x: 2.6, z: -3.2 },
 ];
 const CUSTOM_SLOTS_COMPACT = [
-  { x: -4.35, z: -3.65 },
-  { x: 0, z: -3.65 },
-  { x: 4.35, z: -3.65 },
-  { x: -4.35, z: -6.0 },
-  { x: 0, z: -6.0 },
-  { x: 4.35, z: -6.0 },
+  { x: -2.6, z: -5.6 },
+  { x: 2.6, z: -5.6 },
+  { x: -6.0, z: 2.6 },
+  { x: 6.0, z: 2.6 },
+  { x: -6.0, z: -0.3 },
+  { x: 6.0, z: -0.3 },
 ];
 
 const ROOM = { halfW: 11, backZ: -6.8, frontZ: 6.8, floorFront: 12, glassH: 3.5 };
@@ -1332,14 +1332,16 @@ function layoutDesks() {
     if (!desk) continue;
     let slot;
     const builtinIndex = BUILTIN_IDS.indexOf(member.id);
-    if (builtinIndex >= 0) {
-      slot = isCompact ? DESK_SLOTS_COMPACT[builtinIndex] : DESK_SLOTS_WIDE[builtinIndex];
+    if (isCompact) {
+      slot = builtinIndex >= 0 ? DESK_SLOTS_COMPACT[builtinIndex] : CUSTOM_SLOTS_COMPACT[Math.min(5, customIndex)];
+      if (builtinIndex < 0) customIndex += 1;
+    } else if (builtinIndex >= 0) {
+      slot = DESK_SLOTS_WIDE[builtinIndex];
     } else {
-      const ci = Math.min(5, customIndex);
-      slot = isCompact ? CUSTOM_SLOTS_COMPACT[ci] : CUSTOM_SLOTS_WIDE[ci];
+      slot = CUSTOM_SLOTS_WIDE[Math.min(5, customIndex)];
       customIndex += 1;
     }
-    const yaw = -slot.x * (isCompact ? 0.028 : 0.03);
+    const yaw = -slot.x * (isCompact ? 0.05 : 0.03);
     desk.x = slot.x;
     desk.z = slot.z;
     desk.yaw = yaw;
@@ -1352,7 +1354,8 @@ function layoutDesks() {
 function updateTableDisplay() {
   if (!tableGroup) return;
   const customCount = roster.filter((m) => BUILTIN_IDS.indexOf(m.id) < 0).length;
-  tableGroup.visible = !(isCompact && customCount > 0);
+  // 컴팩트 레이아웃에서는 책상이 뒤쪽까지 차므로 회의 테이블은 숨김
+  tableGroup.visible = !isCompact;
   if (isCompact) {
     tableGroup.position.set(0, 0, -5.9);
     tableGroup.scale.setScalar(0.66);
@@ -1360,6 +1363,7 @@ function updateTableDisplay() {
     tableGroup.position.set(0, 0, -5.15);
     tableGroup.scale.setScalar(1);
   }
+  void customCount;
 }
 
 /* --------------------------------------------------------------------------
@@ -1495,9 +1499,9 @@ function getPose(view) {
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 3.85, 11.9),
-      target: new THREE.Vector3(0, 2.05, -1.6),
-      fov: 64,
+      pos: new THREE.Vector3(0, 4.3, 10.4),
+      target: new THREE.Vector3(0, 2.2, -0.5),
+      fov: 66,
     };
   }
   const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
