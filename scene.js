@@ -1462,9 +1462,9 @@ function getPose(view) {
   if (view === 'city') {
     if (isCompact) {
       return {
-        pos: new THREE.Vector3(0, 3.6, 3.9),
-        target: new THREE.Vector3(0, 4.1, -8),
-        fov: 62,
+        pos: new THREE.Vector3(0, 4.6, 6.4),
+        target: new THREE.Vector3(0, 4.8, -8),
+        fov: 66,
       };
     }
     return {
@@ -1478,21 +1478,21 @@ function getPose(view) {
     const desk = desks.get(id);
     if (desk) {
       const yaw = desk.yaw;
-      const offset = (isCompact ? new THREE.Vector3(0.5, 2.8, 4.2) : new THREE.Vector3(0.55, 2.85, 4.55)).applyAxisAngle(Y_AXIS, yaw);
+      const offset = (isCompact ? new THREE.Vector3(0.3, 2.5, 5.6) : new THREE.Vector3(0.55, 2.85, 4.55)).applyAxisAngle(Y_AXIS, yaw);
       const targetOffset = new THREE.Vector3(0, 2.15, 0).applyAxisAngle(Y_AXIS, yaw);
       return {
         pos: new THREE.Vector3(desk.x + offset.x, offset.y, desk.z + offset.z),
         target: new THREE.Vector3(desk.x + targetOffset.x, targetOffset.y, desk.z + targetOffset.z),
-        fov: isCompact ? 46 : 42,
+        fov: isCompact ? 54 : 42,
       };
     }
   }
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 6.4, 19.5),
-      target: new THREE.Vector3(0, 3.2, -1.5),
-      fov: 60,
+      pos: new THREE.Vector3(0, 5.9, 17.8),
+      target: new THREE.Vector3(0, 2.9, -1.2),
+      fov: 62,
     };
   }
   const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
@@ -1632,6 +1632,7 @@ function updateLabels() {
   if (!labelsRoot) return;
   const w = viewportW;
   const h = viewportH;
+  const placed = [];
   for (const desk of desks.values()) {
     const btn = desk.label.btn;
     _v.copy(desk.labelAnchor).project(camera);
@@ -1641,18 +1642,37 @@ function updateLabels() {
       continue;
     }
     const x = (_v.x * 0.5 + 0.5) * w;
-    const y = (-_v.y * 0.5 + 0.5) * h;
+    let y = (-_v.y * 0.5 + 0.5) * h;
     const dist = camera.position.distanceTo(desk.labelAnchor);
     const opacity = clamp(1.15 - dist * 0.014, 0.6, 1).toFixed(2);
-    const transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
     if (btn.style.visibility === 'hidden') btn.style.visibility = 'visible';
-    if (desk.lastTransform !== transform) {
-      btn.style.transform = transform;
-      desk.lastTransform = transform;
-    }
     if (desk.lastOpacity !== opacity) {
       btn.style.opacity = opacity;
       desk.lastOpacity = opacity;
+    }
+    // 간단한 겹침 방지: 앞서 배치된 명판과 겹치면 위로 밀어 올림
+    const boxW = btn.offsetWidth || 130;
+    const boxH = btn.offsetHeight || 58;
+    const rect = { left: x - boxW / 2, right: x + boxW / 2, top: y - boxH, bottom: y };
+    for (let guard = 0; guard < 6; guard += 1) {
+      let collision = null;
+      for (const other of placed) {
+        if (rect.left < other.right + 6 && rect.right > other.left - 6 && rect.top < other.bottom && rect.bottom > other.top) {
+          collision = other;
+          break;
+        }
+      }
+      if (!collision) break;
+      const shift = rect.bottom - collision.top + 8;
+      y -= shift;
+      rect.top -= shift;
+      rect.bottom -= shift;
+    }
+    placed.push(rect);
+    const transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    if (desk.lastTransform !== transform) {
+      btn.style.transform = transform;
+      desk.lastTransform = transform;
     }
   }
 }

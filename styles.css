@@ -4188,6 +4188,9 @@ code {
     padding-bottom: 8px;
     gap: 6px 10px;
   }
+  .topbar-glass #openDbSettingsBtn {
+    display: none;
+  }
   .topbar-glass .brand-mark {
     width: 36px;
     height: 36px;
@@ -4223,22 +4226,26 @@ code {
     display: none;
   }
   .scene-label {
-    min-width: 92px;
-    max-width: 132px;
+    min-width: 0;
+    width: auto;
+    max-width: 104px;
     padding: 5px 8px 6px 8px;
     gap: 1px;
     border-radius: 8px;
     border-left-width: 2px;
+  }
+  .scene-label::after {
+    display: none;
   }
   .scene-label .sl-emoji {
     font-size: 11px;
   }
   .scene-label .sl-name {
     font-size: 11px;
+    max-width: 74px;
   }
   .scene-label .sl-role {
-    font-size: 8.5px;
-    max-width: 112px;
+    display: none;
   }
   .scene-label .sl-status {
     font-size: 8px;
