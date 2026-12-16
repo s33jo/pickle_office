@@ -18,7 +18,9 @@ const EVENT_SELECT = 'pickle-office:scene-select';
 
 const STATUS_LABEL = { idle: '대기 중', working: '작업 중', done: '답변 완료' };
 const FALLBACK_COLOR = '#c8a253';
-const BUILTIN_IDS = ['pickle', 'gemini', 'gpt', 'claude', 'perplexity', 'muse', 'groq'];
+/* 책상 배치 순서 — app.js 의 AI_MEMBERS 순서와 같게 맞춘다(자동 AI 1~3번이 앞줄 왼쪽부터)
+   시계 모델은 member.id 기준 WATCH_SPECS 로 따로 매핑되므로 순서가 바뀌어도 각 AI의 롤렉스는 그대로다. */
+const BUILTIN_IDS = ['pickle', 'gemini', 'groq', 'gpt', 'claude', 'perplexity', 'muse'];
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /* 책상 배치 슬롯 — 와이드(가로) / 컴팩트(세로·모바일) */
@@ -1346,7 +1348,7 @@ const WATCH_SPECS = {
   },
   gpt: {
     model: 'SUBMARINER',
-    nick: '블루지',
+    nick: '청콤',
     caseMetal: 'gold',
     linkMain: 'gold',
     linkSide: 'steel',

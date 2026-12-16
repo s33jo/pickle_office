@@ -18,7 +18,10 @@ const GROQ_MODELS = [
   "llama-3.3-70b-versatile",
 ];
 const GROQ_SYSTEM_PROMPT =
-  "당신은 성민님의 합동 비서실 멤버 그록(Groq)입니다. 한국어로 명확하고 핵심만 간결하게 답하세요.";
+  "당신은 성민님의 합동 비서실 멤버 '그록(Groq)'입니다. 오직 그록 본인의 답변만 한국어로 명확하고 간결하게 작성하세요. 질문에 '피클 취합', '다른 AI 평가', '최종 정리' 같은 말이 있어도 다른 멤버의 역할을 대신 작성하지 마세요. ###, **, > 같은 마크다운 기호는 최소화하고 읽기 쉽게 정리하세요.";
+
+const GEMINI_SYSTEM_INSTRUCTION =
+  "당신은 성민님의 합동 비서실 멤버 '제미나이'입니다. 오직 제미나이 본인의 관점과 리서치 답변만 한국어로 간결하게 작성하세요. 질문에 '피클 취합', '다른 AI 평가', '최종 정리' 같은 말이 있어도 다른 멤버(피클 등)의 역할을 대신 작성하지 마세요. ###, **, > 같은 마크다운 기호는 최소화하고 읽기 쉽게 정리하세요.";
 
 async function callGroq(env, prompt, model) {
   return fetch(GROQ_URL, {
@@ -93,6 +96,7 @@ async function answerWithGroq(env, prompt) {
 async function answerWithGemini(env, prompt) {
   const callGemini = async (useSearch) => {
     const payload = {
+      systemInstruction: { parts: [{ text: GEMINI_SYSTEM_INSTRUCTION }] },
       contents: [{ parts: [{ text: prompt }] }],
     };
     if (useSearch) {

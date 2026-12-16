@@ -6834,3 +6834,293 @@ html {
     transition: none;
   }
 }
+
+/* --------------------------------------------------------------------------
+   2026-12-17d — 자동 답변 AI(피클·제미나이·그록) 상단 배치 · '⚡ 자동' 배지
+   -------------------------------------------------------------------------- */
+.auto-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  background: rgba(253, 230, 138, 0.14);
+  color: #fde68a;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.command-panel .target-pick-face .auto-badge,
+.target-pick-face .auto-badge {
+  padding: 1px 5px;
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+.command-panel .target-pick.is-auto input:checked + .target-pick-face {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 0 16px -8px var(--member-color, #34d399);
+}
+
+.target-auto-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  background: rgba(253, 230, 138, 0.12);
+  color: #fde68a;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.target-auto-btn:hover {
+  background: rgba(253, 230, 138, 0.24);
+  border-color: #fde68a;
+  color: #fffbeb;
+}
+.target-auto-btn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.cm-name-row,
+.slot-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  min-width: 0;
+}
+.cm-name-row h3,
+.slot-name-row h3 {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.cm-auto-badge {
+  padding: 1px 5px;
+  font-size: 9px;
+}
+.slot-auto-badge {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+/* --------------------------------------------------------------------------
+   2026-12-17d — 답변 마크다운 정리 (.slot-answer 내부)
+   - ### 제목 · **굵게** · > 인용 · 목록 · 표를 읽기 쉬운 블록으로 표시
+   -------------------------------------------------------------------------- */
+.slot-answer-text.md-rich {
+  white-space: normal;
+}
+.md-rich > :first-child {
+  margin-top: 0;
+}
+.md-rich > :last-child {
+  margin-bottom: 0;
+}
+.md-p {
+  margin: 0 0 7px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.md-heading {
+  margin: 12px 0 6px;
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: #fef3c7;
+  overflow-wrap: anywhere;
+}
+.md-heading-1,
+.md-heading-2 {
+  font-size: 17px;
+  color: #fde68a;
+}
+.md-heading-3 {
+  padding-left: 9px;
+  border-left: 3px solid var(--member-color, #d9b56a);
+  color: #fef3c7;
+}
+.md-hr {
+  height: 1px;
+  margin: 11px 0;
+  border: 0;
+  background: linear-gradient(90deg, transparent, rgba(217, 181, 106, 0.55), transparent);
+}
+.md-li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0 0 5px;
+  font-size: 15px;
+  line-height: 1.62;
+  color: #f1f5f9;
+}
+.md-li-1 {
+  padding-left: 12px;
+}
+.md-li-2 {
+  padding-left: 24px;
+}
+.md-li-mark {
+  flex: none;
+  width: 10px;
+  text-align: center;
+  color: var(--member-color, #d9b56a);
+  font-weight: 900;
+  line-height: 1.62;
+}
+.md-num-mark {
+  flex: none;
+  min-width: 18px;
+  color: var(--member-color, #d9b56a);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.62;
+}
+.md-li-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md-quote {
+  margin: 8px 0;
+  padding: 8px 11px;
+  border-left: 3px solid var(--member-color, #d9b56a);
+  border-radius: 0 8px 8px 0;
+  background: rgba(255, 255, 255, 0.05);
+  color: #dbe7e4;
+}
+.md-quote-line {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.md-quote-line:last-child {
+  margin-bottom: 0;
+}
+.md-quote-bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.md-quote-mark {
+  flex: none;
+  color: var(--member-color, #d9b56a);
+  font-weight: 900;
+}
+.md-quote-text {
+  flex: 1;
+  min-width: 0;
+}
+.md-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #fde68a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+.md-codeblock {
+  margin: 8px 0;
+  padding: 8px 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.md-table-wrap {
+  margin: 8px 0;
+  max-width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.025);
+}
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.md-table th,
+.md-table td {
+  padding: 6px 7px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  color: #eef4f2;
+}
+.md-table thead th {
+  border-top: 0;
+  background: rgba(217, 181, 106, 0.16);
+  color: #fde68a;
+  font-weight: 800;
+}
+.md-table td strong,
+.md-table th strong {
+  color: #ffffff;
+}
+.md-table td br,
+.md-table th br {
+  content: "";
+  display: block;
+  margin-top: 3px;
+}
+
+@media (max-width: 430px) {
+  .md-li {
+    font-size: 14.5px;
+  }
+  .md-table {
+    font-size: 12px;
+  }
+  .md-table th,
+  .md-table td {
+    padding: 5px 6px;
+  }
+  .target-auto-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+}
+
+.md-em {
+  font-style: italic;
+  color: #c3d3d0;
+}
+
+/* 크게 보기 모드에서도 마크다운 블록 글자가 함께 커지도록 */
+.compare-board.is-large .md-li,
+.compare-board.is-large .md-quote-line {
+  font-size: 17px;
+  line-height: 1.72;
+}
+.compare-board.is-large .md-heading {
+  font-size: 18.5px;
+}
+.compare-board.is-large .md-table {
+  font-size: 14.5px;
+}

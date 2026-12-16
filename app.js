@@ -51,16 +51,20 @@ const LOCAL_ONLY_FLAG = '1';
 /* --------------------------------------------------------------------------
    AI 멤버 정의 (기본 7개 + 방에서 추가하는 커스텀 멤버)
    -------------------------------------------------------------------------- */
+/* 자동 답변 AI(피클·제미나이·그록)를 항상 1~3번으로 먼저 보여 주고,
+   수동 복사·붙여넣기 AI(지피티·클로드·퍼플렉시티·뮤즈)가 4~7번으로 뒤를 잇는다.
+   auto 값이 있으면 칩·카드·비교 슬롯에 '⚡ 자동' 배지가 붙는다. */
 const AI_MEMBERS = [
-  { id: 'pickle', name: '피클', emoji: '🥒', color: '#34d399', soft: '#0e3328', defaultRole: '비서실장 · 종합 정리' },
-  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#7c9cff', soft: '#16203a', defaultRole: '리서치 · 정보 조사' },
+  { id: 'pickle', name: '피클', emoji: '🥒', color: '#34d399', soft: '#0e3328', defaultRole: '비서실장 · 종합 정리', auto: '1분마다 자동 답변' },
+  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#7c9cff', soft: '#16203a', defaultRole: '리서치 · 정보 조사', auto: '자동 중계 · Google 검색' },
+  { id: 'groq', name: '그록', emoji: '⚡', color: '#f97316', soft: '#331d0f', defaultRole: '초고속 무료 AI · 브레인스토밍', auto: '자동 중계 · 무료 초고속' },
   { id: 'gpt', name: '지피티', emoji: '🤖', color: '#2dd4bf', soft: '#0f2f2c', defaultRole: '기획 · 글쓰기' },
   { id: 'claude', name: '클로드', emoji: '🟠', color: '#f59e6b', soft: '#33201a', defaultRole: '분석 · 검토' },
   { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#38bdf8', soft: '#102a3a', defaultRole: '실시간 검색 · 출처 정리' },
   { id: 'muse', name: '뮤즈', emoji: '🎨', color: '#d98bf5', soft: '#2c1b33', defaultRole: '창작 · 아이디어' },
-  { id: 'groq', name: '그록', emoji: '⚡', color: '#f97316', soft: '#331d0f', defaultRole: '초고속 무료 AI · 브레인스토밍' },
 ];
 const BUILTIN_IDS = new Set(AI_MEMBERS.map((member) => member.id));
+const AUTO_MEMBER_IDS = AI_MEMBERS.filter((member) => member.auto).map((member) => member.id);
 const CUSTOM_MEMBER_COLOR = '#d9b56a';
 const CUSTOM_MEMBER_SOFT = '#2a2618';
 
@@ -230,6 +234,19 @@ function avatarNode(name, size = '', extraClass = '') {
 
 function memberStyle(member) {
   return { '--member-color': member.color || CUSTOM_MEMBER_COLOR, '--member-soft': member.soft || CUSTOM_MEMBER_SOFT };
+}
+
+/** 자동 답변 AI(피클·제미나이·그록) 표시용 '⚡ 자동' 배지 */
+function autoBadgeNode(member, extraClass = '') {
+  if (!member || !member.auto) return null;
+  return h(
+    'span',
+    {
+      class: `auto-badge ${extraClass}`.trim(),
+      title: `자동 답변 AI · ${member.auto}`,
+    },
+    '⚡ 자동',
+  );
 }
 
 function excerpt(text, max = 120) {
@@ -1606,15 +1623,21 @@ function renderTargetPicks() {
           },
         },
       });
+      const autoNote = member.auto ? ` · ⚡ 자동 (${member.auto})` : ' · 수동 복사·붙여넣기';
       return h(
         'label',
-        { class: 'target-pick', style: memberStyle(member), title: `${member.name} · ${member.role}` },
+        {
+          class: `target-pick${member.auto ? ' is-auto' : ''}`,
+          style: memberStyle(member),
+          title: `${member.name} · ${member.role}${autoNote}`,
+        },
         input,
         h(
           'span',
           { class: 'target-pick-face' },
           h('span', { class: 'tp-emoji', 'aria-hidden': 'true' }, member.emoji),
           member.name,
+          autoBadgeNode(member, 'tp-auto'),
         ),
       );
     }),
@@ -1942,7 +1965,12 @@ function renderMembers() {
         h(
           'div',
           { class: 'cm-title' },
-          h('h3', {}, member.name),
+          h(
+            'div',
+            { class: 'cm-name-row' },
+            h('h3', {}, member.name),
+            autoBadgeNode(member, 'cm-auto-badge'),
+          ),
           h('p', { class: 'member-role' }, member.role),
         ),
         h(
@@ -2353,6 +2381,279 @@ function relaySlotButton(member, instruction, statusKey) {
   );
 }
 
+/* --------------------------------------------------------------------------
+   답변 마크다운 정리 — ### 제목, **굵게**, > 인용, *·- 목록, 표를 DOM 노드로 안전하게 그린다
+   - innerHTML 을 쓰지 않고 textContent / createElement 만 사용한다
+   -------------------------------------------------------------------------- */
+function appendInlineMarkdown(parent, text) {
+  const source = String(text === null || text === undefined ? '' : text);
+  const pattern = /(\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|`[^`\n]+`|<br\s*\/?>)/gi;
+  let lastIndex = 0;
+  let match;
+  while ((match = pattern.exec(source)) !== null) {
+    if (match.index > lastIndex) {
+      parent.append(document.createTextNode(source.slice(lastIndex, match.index)));
+    }
+    const token = match[0];
+    if (token.startsWith('**') || token.startsWith('__')) {
+      const strong = document.createElement('strong');
+      appendInlineMarkdown(strong, token.slice(2, -2));
+      parent.append(strong);
+    } else if (token.startsWith('~~')) {
+      const del = document.createElement('del');
+      appendInlineMarkdown(del, token.slice(2, -2));
+      parent.append(del);
+    } else if (token.startsWith('`')) {
+      const code = document.createElement('code');
+      code.className = 'md-code';
+      code.textContent = token.slice(1, -1);
+      parent.append(code);
+    } else {
+      parent.append(document.createElement('br'));
+    }
+    lastIndex = match.index + token.length;
+  }
+  if (lastIndex < source.length) {
+    parent.append(document.createTextNode(source.slice(lastIndex)));
+  }
+  return parent;
+}
+
+/* 한 줄 전체가 *기울임* 으로 감싸진 소제목이면 이탤릭으로 정리한다 */
+function appendLineMarkdown(parent, text) {
+  const source = String(text === null || text === undefined ? '' : text).trim();
+  const wrapped = source.match(/^\*(?!\*)([^*\n]+?)\*$/);
+  if (wrapped) {
+    const em = document.createElement('em');
+    em.className = 'md-em';
+    appendInlineMarkdown(em, wrapped[1]);
+    parent.append(em);
+    return parent;
+  }
+  return appendInlineMarkdown(parent, source);
+}
+
+function splitMarkdownTableRow(line) {
+  let s = String(line || '').trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').map((cell) => cell.trim());
+}
+
+function isMarkdownTableDivider(cells) {
+  return (
+    Array.isArray(cells) &&
+    cells.length > 0 &&
+    cells.every((cell) => /^:?-{2,}:?$/.test(cell.replace(/\s+/g, '')))
+  );
+}
+
+function buildMarkdownTable(lines) {
+  const rows = lines.map(splitMarkdownTableRow);
+  const hasHeader = rows.length >= 2 && isMarkdownTableDivider(rows[1]);
+  const header = hasHeader ? rows[0] : null;
+  const body = hasHeader ? rows.slice(2) : rows;
+  const columns = rows.reduce((max, row) => Math.max(max, row.length), 0) || 1;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'md-table-wrap';
+  const table = document.createElement('table');
+  table.className = 'md-table';
+
+  if (header) {
+    const thead = document.createElement('thead');
+    const tr = document.createElement('tr');
+    for (let c = 0; c < columns; c += 1) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      appendInlineMarkdown(th, header[c] || '');
+      tr.append(th);
+    }
+    thead.append(tr);
+    table.append(thead);
+  }
+
+  const tbody = document.createElement('tbody');
+  for (const row of body) {
+    if (isMarkdownTableDivider(row)) continue;
+    const tr = document.createElement('tr');
+    for (let c = 0; c < columns; c += 1) {
+      const td = document.createElement('td');
+      appendInlineMarkdown(td, row[c] || '');
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+function buildAnswerContent(text) {
+  const fragment = document.createDocumentFragment();
+  const lines = String(text === null || text === undefined ? '' : text)
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  let i = 0;
+
+  const startsBlock = (rawLine) => {
+    const t = rawLine.trim();
+    if (!t) return true;
+    if (/^(```|~~~)/.test(t)) return true;
+    if (/^([-*_])(\s*\1){2,}$/.test(t)) return true;
+    if (t.startsWith('|') && t.indexOf('|', 1) > 0) return true;
+    if (/^#{1,6}\s+/.test(t)) return true;
+    if (/^>/.test(t)) return true;
+    if (/^\s*[-*+•]\s+/.test(rawLine)) return true;
+    if (/^\s*\d+[.)]\s+/.test(rawLine)) return true;
+    return false;
+  };
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // ``` 코드 블록
+    if (/^(```|~~~)/.test(trimmed)) {
+      const fence = trimmed.slice(0, 3);
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      const pre = document.createElement('pre');
+      pre.className = 'md-codeblock';
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.append(code);
+      fragment.append(pre);
+      continue;
+    }
+
+    // --- 구분선
+    if (/^([-*_])(\s*\1){2,}$/.test(trimmed)) {
+      const hr = document.createElement('div');
+      hr.className = 'md-hr';
+      hr.setAttribute('role', 'separator');
+      fragment.append(hr);
+      i += 1;
+      continue;
+    }
+
+    // | 표 |
+    if (trimmed.startsWith('|') && trimmed.indexOf('|', 1) > 0) {
+      const tableLines = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        tableLines.push(lines[i].trim());
+        i += 1;
+      }
+      fragment.append(buildMarkdownTable(tableLines));
+      continue;
+    }
+
+    // # 제목
+    const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      const level = Math.min(4, Math.max(1, heading[1].length));
+      const node = document.createElement('div');
+      node.className = `md-heading md-heading-${level >= 3 ? 3 : level}`;
+      appendInlineMarkdown(node, heading[2].replace(/\s+#+\s*$/, '').trim());
+      fragment.append(node);
+      i += 1;
+      continue;
+    }
+
+    // > 인용 (연속된 > 줄을 한 블록으로)
+    if (/^>/.test(trimmed)) {
+      const quote = document.createElement('div');
+      quote.className = 'md-quote';
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        const content = lines[i].replace(/^\s*>\s?/, '');
+        i += 1;
+        if (!content.trim()) continue;
+        const quotedBullet = content.match(/^\s*[-*+•]\s+(.*)$/);
+        const row = document.createElement(quotedBullet ? 'div' : 'p');
+        row.className = quotedBullet ? 'md-quote-line md-quote-bullet' : 'md-quote-line';
+        if (quotedBullet) {
+          const mark = document.createElement('span');
+          mark.className = 'md-quote-mark';
+          mark.setAttribute('aria-hidden', 'true');
+          mark.textContent = '•';
+          const body = document.createElement('span');
+          body.className = 'md-quote-text';
+          appendInlineMarkdown(body, quotedBullet[1]);
+          row.append(mark, body);
+        } else {
+          appendLineMarkdown(row, content.trim());
+        }
+        quote.append(row);
+      }
+      if (quote.childNodes.length) fragment.append(quote);
+      continue;
+    }
+
+    // - 목록
+    const bullet = raw.match(/^(\s*)[-*+•]\s+(.*)$/);
+    if (bullet) {
+      const indent = bullet[1].replace(/\t/g, '  ').length;
+      const level = indent >= 4 ? 2 : indent >= 2 ? 1 : 0;
+      const row = document.createElement('div');
+      row.className = `md-li md-li-${level}`;
+      const mark = document.createElement('span');
+      mark.className = 'md-li-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      mark.textContent = level === 0 ? '•' : '–';
+      const body = document.createElement('span');
+      body.className = 'md-li-text';
+      appendInlineMarkdown(body, bullet[2]);
+      row.append(mark, body);
+      fragment.append(row);
+      i += 1;
+      continue;
+    }
+
+    // 1. 번호 목록
+    const numbered = raw.match(/^(\s*)(\d+)[.)]\s+(.*)$/);
+    if (numbered) {
+      const indent = numbered[1].replace(/\t/g, '  ').length;
+      const level = indent >= 2 ? 1 : 0;
+      const row = document.createElement('div');
+      row.className = `md-li md-num md-li-${level}`;
+      const mark = document.createElement('span');
+      mark.className = 'md-num-mark';
+      mark.textContent = `${numbered[2]}.`;
+      const body = document.createElement('span');
+      body.className = 'md-li-text';
+      appendInlineMarkdown(body, numbered[3]);
+      row.append(mark, body);
+      fragment.append(row);
+      i += 1;
+      continue;
+    }
+
+    // 일반 문단 (연속된 줄을 한 문단으로)
+    const para = document.createElement('p');
+    para.className = 'md-p';
+    let first = true;
+    while (i < lines.length && !startsBlock(lines[i])) {
+      if (!first) para.append(document.createTextNode('\n'));
+      appendLineMarkdown(para, lines[i].trim());
+      first = false;
+      i += 1;
+    }
+    if (!first) fragment.append(para);
+  }
+
+  return fragment;
+}
+
 function renderCompareSlot(instruction, member) {
   const isTarget = Boolean(instruction.targets && instruction.targets[member.id]);
   const response = getResponse(instruction.id, member.id);
@@ -2390,7 +2691,12 @@ function renderCompareSlot(instruction, member) {
     h(
       'div',
       { class: 'slot-title' },
-      h('h3', {}, member.name),
+      h(
+        'div',
+        { class: 'slot-name-row' },
+        h('h3', {}, member.name),
+        autoBadgeNode(member, 'slot-auto-badge'),
+      ),
       h('p', { class: 'slot-role' }, member.role),
     ),
     isTarget
@@ -2496,7 +2802,11 @@ function renderCompareSlot(instruction, member) {
       style: memberStyle(member),
     },
     header,
-    h('div', { class: 'slot-answer' }, h('p', { class: 'slot-answer-text' }, answer)),
+    h(
+      'div',
+      { class: 'slot-answer' },
+      h('div', { class: 'slot-answer-text md-rich' }, buildAnswerContent(answer)),
+    ),
     h(
       'div',
       { class: 'slot-meta' },
@@ -3979,6 +4289,19 @@ function bindEvents() {
       for (const input of $$('input[type="checkbox"]', host)) input.checked = checked;
     }
     syncTargetControls();
+  });
+
+  /* ⚡ 자동 AI만 — 자동 답변 AI(피클·제미나이·그록)만 한 번에 선택 */
+  on('#selectAutoTargetsBtn', 'click', () => {
+    const active = getActiveRoster();
+    const autoMembers = active.filter((member) => member.auto);
+    if (autoMembers.length === 0) {
+      showToast('자동 답변 AI가 없어요. 멤버 관리에서 피클·제미나이·그록을 켜 주세요.', 'error');
+      return;
+    }
+    for (const member of active) state.targets[member.id] = Boolean(member.auto);
+    renderTargetPicks();
+    showToast(`⚡ 자동 AI ${autoMembers.map((member) => member.name).join('·')}만 골랐어요.`);
   });
 
   on('#instructionText', 'input', updateInstructionCharCount);
