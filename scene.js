@@ -1487,12 +1487,12 @@ function getPose(view) {
     const desk = desks.get(id);
     if (desk) {
       const yaw = desk.yaw;
-      const offset = (isCompact ? new THREE.Vector3(0.3, 2.4, 4.9) : new THREE.Vector3(0.55, 2.85, 4.55)).applyAxisAngle(Y_AXIS, yaw);
-      const targetOffset = new THREE.Vector3(0, 2.15, 0).applyAxisAngle(Y_AXIS, yaw);
+      const offset = (isCompact ? new THREE.Vector3(0.35, 3.2, 10.6) : new THREE.Vector3(0.55, 3.5, 9.4)).applyAxisAngle(Y_AXIS, yaw);
+      const targetOffset = new THREE.Vector3(0, isCompact ? 2.7 : 2.75, 0).applyAxisAngle(Y_AXIS, yaw);
       return {
         pos: new THREE.Vector3(desk.x + offset.x, offset.y, desk.z + offset.z),
         target: new THREE.Vector3(desk.x + targetOffset.x, targetOffset.y, desk.z + targetOffset.z),
-        fov: isCompact ? 48 : 42,
+        fov: isCompact ? 50 : 42,
       };
     }
   }
@@ -1952,18 +1952,6 @@ function boot() {
         camera: camera ? [camera.position.x, camera.position.y, camera.position.z, camera.fov] : null,
         slots: Array.from(desks.values()).map((d) => [d.id, d.x, d.z]),
       };
-    },
-    testPose(position, target, fov) {
-      if (!camera || !controls) return null;
-      camera.position.set(position[0], position[1], position[2]);
-      controls.target.set(target[0], target[1], target[2]);
-      if (typeof fov === 'number') {
-        camera.fov = fov;
-        camera.updateProjectionMatrix();
-      }
-      camera.lookAt(controls.target);
-      controls.update();
-      return [camera.position.toArray(), controls.target.toArray(), camera.fov];
     },
   };
 
