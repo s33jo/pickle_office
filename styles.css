@@ -4640,7 +4640,7 @@ textarea.command-input:focus {
 
 .member-grid.member-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -5418,8 +5418,8 @@ textarea.command-input:focus {
   color: #fffbe8 !important;
 }
 
-/* 제미나이 원터치 자동 답변 */
-.slot-gemini-btn {
+/* 제미나이 · 그록 원터치 자동 답변 */
+.slot-relay-btn {
   padding: 5px 10px !important;
   border-radius: 8px !important;
   background: linear-gradient(180deg, #7c9cff 0%, #4a63d8 100%) !important;
@@ -5431,13 +5431,34 @@ textarea.command-input:focus {
   white-space: nowrap;
   box-shadow: 0 6px 14px -8px rgba(124, 156, 255, 0.95);
 }
-.slot-gemini-btn:hover {
+.slot-relay-btn:hover {
   background: linear-gradient(180deg, #a3baff 0%, #6c84f0 100%) !important;
   color: #ffffff !important;
 }
-.slot-gemini-btn[disabled] {
+.slot-relay-btn[disabled] {
   opacity: 0.62 !important;
   cursor: progress;
+}
+
+/* 그록은 주황색 */
+.slot-relay-groq {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%) !important;
+  border-color: #fdba74 !important;
+  color: #2a1206 !important;
+  box-shadow: 0 6px 14px -8px rgba(249, 115, 22, 0.95);
+}
+.slot-relay-groq:hover {
+  background: linear-gradient(180deg, #fdba74 0%, #f97316 100%) !important;
+  color: #2a1206 !important;
+}
+
+/* 대상이 아닌 슬롯에서도 무료 AI 답변을 한 번에 받을 수 있게 */
+.slot-off-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
 }
 
 .slot-meta {
@@ -5951,7 +5972,7 @@ textarea.command-input:focus {
    -------------------------------------------------------------------------- */
 @media (max-width: 1100px) {
   .member-grid.member-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 960px) {

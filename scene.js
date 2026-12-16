@@ -18,17 +18,18 @@ const EVENT_SELECT = 'pickle-office:scene-select';
 
 const STATUS_LABEL = { idle: '대기 중', working: '작업 중', done: '답변 완료' };
 const FALLBACK_COLOR = '#c8a253';
-const BUILTIN_IDS = ['pickle', 'gemini', 'gpt', 'claude', 'perplexity', 'muse'];
+const BUILTIN_IDS = ['pickle', 'gemini', 'gpt', 'claude', 'perplexity', 'muse', 'groq'];
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /* 책상 배치 슬롯 — 와이드(가로) / 컴팩트(세로·모바일) */
 const DESK_SLOTS_WIDE = [
-  { x: -7.4, z: 1.5 },
-  { x: -4.48, z: 0.85 },
-  { x: -1.5, z: 0.35 },
-  { x: 1.5, z: 0.35 },
-  { x: 4.48, z: 0.85 },
-  { x: 7.4, z: 1.5 },
+  { x: -8.4, z: 1.5 },
+  { x: -5.6, z: 0.86 },
+  { x: -2.8, z: 0.5 },
+  { x: 0, z: 0.35 },
+  { x: 2.8, z: 0.5 },
+  { x: 5.6, z: 0.86 },
+  { x: 8.4, z: 1.5 },
 ];
 const CUSTOM_SLOTS_WIDE = [
   { x: -7.4, z: -2.45 },
@@ -45,14 +46,15 @@ const DESK_SLOTS_COMPACT = [
   { x: -2.8, z: -0.5 },
   { x: 0, z: -0.5 },
   { x: 2.8, z: -0.5 },
+  { x: 0, z: -3.6 },
 ];
 const CUSTOM_SLOTS_COMPACT = [
-  { x: -3.25, z: -4.0 },
-  { x: 0, z: -4.0 },
-  { x: 3.25, z: -4.0 },
-  { x: -3.25, z: -6.3 },
-  { x: 0, z: -6.3 },
-  { x: 3.25, z: -6.3 },
+  { x: -3.25, z: -5.0 },
+  { x: 0, z: -5.0 },
+  { x: 3.25, z: -5.0 },
+  { x: -3.25, z: -6.6 },
+  { x: 0, z: -6.6 },
+  { x: 3.25, z: -6.6 },
 ];
 
 const ROOM = { halfW: 11, backZ: -6.8, frontZ: 6.8, floorFront: 12, glassH: 3.5 };
@@ -1403,6 +1405,21 @@ const WATCH_SPECS = {
     accent: '#141416',
     crownGuards: false,
   },
+  groq: {
+    model: 'SUBMARINER',
+    nick: '스타벅스',
+    caseMetal: 'steel',
+    linkMain: 'steel',
+    linkSide: 'steel',
+    bracelet: 'oyster',
+    bezel: 'dive_green',
+    dial: { style: 'sunburst', base: '#0d5c33', light: '#2fae6a', dark: '#04301b', txt: '#f2f7f3' },
+    date: true,
+    cyclops: true,
+    second: '#d9dde2',
+    accent: '#f97316',
+    crownGuards: true,
+  },
 };
 
 const WATCH_SPEC_DEFAULT = {
@@ -1823,8 +1840,8 @@ function makeBezelInsert(spec) {
     g.closePath();
     g.fill();
     g.restore();
-  } else if (kind === 'dive_blue' || kind === 'dive_black') {
-    const fill = kind === 'dive_blue' ? '#123a9e' : '#0a0a0c';
+  } else if (kind === 'dive_blue' || kind === 'dive_black' || kind === 'dive_green') {
+    const fill = kind === 'dive_blue' ? '#123a9e' : kind === 'dive_green' ? '#0f6b3a' : '#0a0a0c';
     const { cx, cy, R, rin } = bezelBase(g, S, 0.80, fill);
     for (let i = 0; i < 60; i += 1) {
       const a = (i / 60) * 360;

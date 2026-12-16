@@ -10,6 +10,107 @@ function buildCors(origin) {
   };
 }
 
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL = "llama-3.3-70b-versatile";
+const GROQ_MODEL_FALLBACK = "llama-3.1-8b-instant";
+const GROQ_SYSTEM_PROMPT =
+  "당신은 성민님의 합동 비서실 멤버 그록(Groq)입니다. 한국어로 명확하고 핵심만 간결하게 답하세요.";
+
+async function callGroq(env, prompt, model) {
+  return fetch(GROQ_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.GROQ_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.6,
+      max_tokens: 1024,
+      messages: [
+        { role: "system", content: GROQ_SYSTEM_PROMPT },
+        { role: "user", content: prompt },
+      ],
+    }),
+  });
+}
+
+async function answerWithGroq(env, prompt) {
+  let res = await callGroq(env, prompt, GROQ_MODEL);
+  let data = await res.json().catch(() => null);
+  // 모델이 잠시 막혔거나(429) 사라졌으면(404) 한 번만 더 가벼운 모델로 재시도
+  if (!res.ok && (res.status === 429 || res.status === 404)) {
+    res = await callGroq(env, prompt, GROQ_MODEL_FALLBACK);
+    data = await res.json().catch(() => null);
+  }
+  if (!res.ok) {
+    const message =
+      (data && data.error && (data.error.message || data.error.code)) || `Groq HTTP ${res.status}`;
+    return { error: message, status: res.status };
+  }
+  const answer =
+    (data &&
+      data.choices &&
+      data.choices[0] &&
+      data.choices[0].message &&
+      typeof data.choices[0].message.content === "string" &&
+      data.choices[0].message.content.trim()) ||
+    "";
+  if (!answer) return { error: "Groq returned an empty answer", status: 502 };
+  return { answer };
+}
+
+async function answerWithGemini(env, prompt) {
+  const callGemini = async (useSearch) => {
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }],
+    };
+    if (useSearch) {
+      payload.tools = [{ google_search: {} }];
+    }
+    return fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY,
+        },
+        body: JSON.stringify(payload),
+      }
+    );
+  };
+
+  let res = await callGemini(true);
+  let data = await res.json().catch(() => null);
+  if (!res.ok) {
+    // Fallback without google_search if grounding is unsupported or fails
+    res = await callGemini(false);
+    data = await res.json().catch(() => null);
+  }
+  if (!res.ok) {
+    return {
+      error: (data && data.error && data.error.message) || `Gemini HTTP ${res.status}`,
+      status: res.status,
+    };
+  }
+
+  const answer =
+    (data &&
+      data.candidates &&
+      data.candidates[0] &&
+      data.candidates[0].content &&
+      Array.isArray(data.candidates[0].content.parts) &&
+      data.candidates[0].content.parts
+        .filter((part) => !part.thought)
+        .map((part) => part.text || "")
+        .join("")
+        .trim()) ||
+    "";
+  if (!answer) return { error: "Gemini returned an empty answer", status: 502 };
+  return { answer };
+}
+
 export default {
   async fetch(request, env) {
     const cors = buildCors(request.headers.get("Origin") || "");
@@ -24,6 +125,8 @@ export default {
           ok: true,
           service: "pickle-ai-relay",
           geminiConfigured: Boolean(env.GEMINI_API_KEY),
+          groqConfigured: Boolean(env.GROQ_API_KEY),
+          providers: ["gemini", "groq"],
         },
         { headers: cors }
       );
@@ -34,58 +137,52 @@ export default {
     }
 
     try {
-      const { prompt } = await request.json();
+      const body = await request.json();
+      const prompt = body && body.prompt;
+      const provider =
+        body && typeof body.provider === "string" && body.provider.trim()
+          ? body.provider.trim().toLowerCase()
+          : "gemini";
+
       if (!prompt || typeof prompt !== "string") {
         return Response.json({ error: "prompt required" }, { status: 400, headers: cors });
       }
-      if (!env.GEMINI_API_KEY) {
-        return Response.json({ error: "GEMINI_API_KEY secret is not configured" }, { status: 500, headers: cors });
-      }
 
-      const callGemini = async (useSearch) => {
-        const payload = {
-          contents: [{ parts: [{ text: prompt }] }],
-        };
-        if (useSearch) {
-          payload.tools = [{ google_search: {} }];
+      if (provider === "groq") {
+        if (!env.GROQ_API_KEY) {
+          return Response.json(
+            { error: "GROQ_API_KEY secret is not configured" },
+            { status: 500, headers: cors }
+          );
         }
-        return fetch(
-          "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": env.GEMINI_API_KEY,
-            },
-            body: JSON.stringify(payload),
-          }
-        );
-      };
-
-      let res = await callGemini(true);
-      let data = await res.json();
-      if (!res.ok) {
-        // Fallback without google_search if grounding is unsupported or fails
-        res = await callGemini(false);
-        data = await res.json();
+        const result = await answerWithGroq(env, prompt);
+        if (result.error) {
+          return Response.json({ error: result.error }, { status: result.status || 502, headers: cors });
+        }
+        return Response.json({ ok: true, provider: "groq", answer: result.answer }, { headers: cors });
       }
-      if (!res.ok) {
+
+      if (provider !== "gemini") {
         return Response.json(
-          { error: data?.error?.message || `Gemini HTTP ${res.status}` },
-          { status: res.status, headers: cors }
+          { error: `Unknown provider: ${provider}` },
+          { status: 400, headers: cors }
         );
       }
 
-      const answer =
-        data?.candidates?.[0]?.content?.parts
-          ?.filter((part) => !part.thought)
-          .map((part) => part.text || "")
-          .join("")
-          .trim() || "";
+      if (!env.GEMINI_API_KEY) {
+        return Response.json(
+          { error: "GEMINI_API_KEY secret is not configured" },
+          { status: 500, headers: cors }
+        );
+      }
 
-      return Response.json({ ok: true, answer }, { headers: cors });
+      const result = await answerWithGemini(env, prompt);
+      if (result.error) {
+        return Response.json({ error: result.error }, { status: result.status || 502, headers: cors });
+      }
+      return Response.json({ ok: true, provider: "gemini", answer: result.answer }, { headers: cors });
     } catch (err) {
-      return Response.json({ error: err?.message || "Unexpected error" }, { status: 500, headers: cors });
+      return Response.json({ error: err && err.message ? err.message : "Unexpected error" }, { status: 500, headers: cors });
     }
   },
 };
