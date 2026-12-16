@@ -11,8 +11,12 @@ function buildCors(origin) {
 }
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODEL = "llama-3.3-70b-versatile";
-const GROQ_MODEL_FALLBACK = "llama-3.1-8b-instant";
+const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+  "llama-3.3-70b-versatile",
+];
 const GROQ_SYSTEM_PROMPT =
   "당신은 성민님의 합동 비서실 멤버 그록(Groq)입니다. 한국어로 명확하고 핵심만 간결하게 답하세요.";
 
@@ -35,13 +39,32 @@ async function callGroq(env, prompt, model) {
   });
 }
 
+async function discoverGroqModel(env) {
+  const res = await fetch("https://api.groq.com/openai/v1/models", {
+    headers: { Authorization: `Bearer ${env.GROQ_API_KEY}` },
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  const list = Array.isArray(data && data.data) ? data.data : [];
+  const skip = /whisper|orpheus|safeguard|guard|tts|embed|vision/i;
+  const found = list.find((m) => m && typeof m.id === "string" && !skip.test(m.id));
+  return found ? found.id : null;
+}
+
 async function answerWithGroq(env, prompt) {
-  let res = await callGroq(env, prompt, GROQ_MODEL);
-  let data = await res.json().catch(() => null);
-  // 모델이 잠시 막혔거나(429) 사라졌으면(404) 한 번만 더 가벼운 모델로 재시도
-  if (!res.ok && (res.status === 429 || res.status === 404)) {
-    res = await callGroq(env, prompt, GROQ_MODEL_FALLBACK);
+  let res = null;
+  let data = null;
+  for (const model of GROQ_MODELS) {
+    res = await callGroq(env, prompt, model);
     data = await res.json().catch(() => null);
+    if (res.ok || (res.status !== 404 && res.status !== 429 && res.status !== 400)) break;
+  }
+  if (res && !res.ok && (res.status === 404 || res.status === 400)) {
+    const discovered = await discoverGroqModel(env);
+    if (discovered) {
+      res = await callGroq(env, prompt, discovered);
+      data = await res.json().catch(() => null);
+    }
   }
   if (!res.ok) {
     const message =
