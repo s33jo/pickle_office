@@ -3382,6 +3382,8 @@ function bindEvents() {
       const next = btn.dataset.compareFilter === 'answered' ? 'answered' : 'all';
       if (state.compareFilter === next) return;
       state.compareFilter = next;
+      // 사용자가 직접 '답변 있는 AI만'을 고르면 강조 때문에 필터가 되돌아가지 않게 한다
+      if (next === 'answered') state.compareHighlightId = null;
       renderCompare();
     });
   }
