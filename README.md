@@ -81,6 +81,7 @@ pickle-office/   (GitHub 저장소: pickle_office)
 ├── scene.js     # Three.js 3D 씬 (스카이라인·유리 커튼월·AI 데스크·롤렉스 쇼케이스·서울 시간대 조명·명판 투영·카메라 트윈)
 ├── app.js       # Firebase Realtime Database 연동 + 로컬 데모 모드(localStorage) + UI 로직 + 무료 AI 자동 답변 중계
 ├── worker/      # Cloudflare Worker 중계 서버 (제미나이 · 그록 · 오픈라우터 무료 자동 답변)
+├── mobile-test.html  # 모바일 검증용 페이지 — 앱을 390×844(또는 ?w=360) iframe에 띄우고 가로 넘침·콘솔 오류를 재어 보여 줌
 └── README.md    # 이 문서 (배포·Firebase 설정 안내)
 ```
 
