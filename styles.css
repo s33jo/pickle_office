@@ -6167,3 +6167,149 @@ textarea.command-input:focus {
     display: none;
   }
 }
+
+/* ==========================================================================
+   가로 스크롤 차단 — 페이지는 세로로만 스크롤된다 (2026-12-16)
+   · html/body 는 clip 으로 가로 넘침을 아예 스크롤 영역으로 만들지 않는다
+     (clip 은 스크롤 컨테이너를 만들지 않아 sticky 헤더·3D 드래그에 영향 없음)
+   · 카드/플렉스 자식은 min-width:0 과 max-width:100% 로 내용 크기에 밀리지 않게
+   · 긴 URL·코드·붙여넣은 답변은 overflow-wrap:anywhere 로 카드 안에서 접힌다
+   ========================================================================== */
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  overscroll-behavior-x: none;
+}
+
+.layout,
+.workspace-layout,
+.layout-row,
+.layout-row-bottom,
+.card,
+.members-board,
+.side-stack,
+.compare-card,
+.compare-board,
+.feed-card,
+.history-card,
+.broadcast-card,
+.command-panel,
+.member-strip-panel,
+.utility-drawer,
+.utility-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-head,
+.card-head-wrap,
+.command-head,
+.command-title-wrap,
+.strip-head,
+.strip-title-wrap,
+.compare-head,
+.compare-title-wrap,
+.compare-tools,
+.compare-tabs-wrap,
+.command-row,
+.target-row,
+.target-picks,
+.composer-bottom,
+.section-head-actions,
+.note-head,
+.note-composer,
+.history-top,
+.history-list,
+.note-list,
+.presence-list,
+.utility-summary,
+.banner,
+.banner-text,
+.topbar-inner,
+.dialog-inner,
+.form-row,
+.slot-head,
+.slot-answer,
+.slot-actions,
+.slot-meta {
+  min-width: 0;
+}
+
+.command-head,
+.strip-head,
+.section-head-actions,
+.compare-tools,
+.target-row,
+.composer-bottom,
+.note-head,
+.history-top,
+.utility-summary,
+.banner,
+.dialog-actions,
+.slot-actions {
+  flex-wrap: wrap;
+}
+
+/* 최근 지시 탭: 모바일에서 세로로 쌓여도 카드 폭에 맞춰 스크롤된다 */
+.compare-tabs-wrap {
+  max-width: 100%;
+}
+
+.compare-tabs {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  align-self: stretch;
+}
+
+/* 긴 단어·URL·붙여넣은 답변이 카드를 밀어내지 않도록 */
+.slot-answer-text,
+.instruction-text,
+.note-text,
+.history-text,
+.card-sub,
+.dialog-desc,
+.hint,
+.member-instruction-box,
+.banner-text,
+.utility-chip,
+.slot-title h3,
+.form-error,
+.db-current {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+pre,
+code,
+.code-input {
+  max-width: 100%;
+}
+
+pre {
+  overflow-x: auto;
+}
+
+/* 3D 히어로: 장면은 자기 박스 안에서만 움직이고 페이지를 옆으로 밀지 않는다 */
+.scene-stage {
+  max-width: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.scene-canvas {
+  max-width: 100%;
+  display: block;
+}
+
+.scene-labels {
+  max-width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
