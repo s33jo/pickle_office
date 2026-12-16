@@ -41,16 +41,16 @@ const LOCAL_ONLY_FLAG = '1';
    AI 멤버 정의 (기본 6개 + 방에서 추가하는 커스텀 멤버)
    -------------------------------------------------------------------------- */
 const AI_MEMBERS = [
-  { id: 'pickle', name: '피클', emoji: '🥒', color: '#006039', soft: '#e6efe7', defaultRole: '비서실장 · 종합 정리' },
-  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#365c7d', soft: '#e5eaf0', defaultRole: '리서치 · 정보 조사' },
-  { id: 'gpt', name: '지피티', emoji: '🤖', color: '#0b6e5b', soft: '#dfece7', defaultRole: '기획 · 글쓰기' },
-  { id: 'claude', name: '클로드', emoji: '🟠', color: '#a45a38', soft: '#f2e6da', defaultRole: '분석 · 검토' },
-  { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#1f6e70', soft: '#ddeae9', defaultRole: '실시간 검색 · 출처 정리' },
-  { id: 'muse', name: '뮤즈', emoji: '🎨', color: '#6e4c63', soft: '#ede3e9', defaultRole: '창작 · 아이디어' },
+  { id: 'pickle', name: '피클', emoji: '🥒', color: '#34d399', soft: '#0e3328', defaultRole: '비서실장 · 종합 정리' },
+  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#7c9cff', soft: '#16203a', defaultRole: '리서치 · 정보 조사' },
+  { id: 'gpt', name: '지피티', emoji: '🤖', color: '#2dd4bf', soft: '#0f2f2c', defaultRole: '기획 · 글쓰기' },
+  { id: 'claude', name: '클로드', emoji: '🟠', color: '#f59e6b', soft: '#33201a', defaultRole: '분석 · 검토' },
+  { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#38bdf8', soft: '#102a3a', defaultRole: '실시간 검색 · 출처 정리' },
+  { id: 'muse', name: '뮤즈', emoji: '🎨', color: '#d98bf5', soft: '#2c1b33', defaultRole: '창작 · 아이디어' },
 ];
 const BUILTIN_IDS = new Set(AI_MEMBERS.map((member) => member.id));
-const CUSTOM_MEMBER_COLOR = '#8a7550';
-const CUSTOM_MEMBER_SOFT = '#efe7d6';
+const CUSTOM_MEMBER_COLOR = '#d9b56a';
+const CUSTOM_MEMBER_SOFT = '#2a2618';
 
 /* --------------------------------------------------------------------------
    상태 메타
@@ -472,6 +472,7 @@ const state = {
   presence: {},
   targets: {}, // compose 대상 선택 (명시적으로 false가 아니면 선택 상태)
   selectedInstructionId: null,
+  sceneSelectedMemberId: null, // 3D 씬에서 선택한 AI
   memberDialog: { memberId: null, instructionId: null },
   feedFilter: 'all',
   backend: null,
@@ -1580,12 +1581,14 @@ function renderMembers() {
     const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
     const updatedAt = (response && response.updatedAt) || (latest && latest.createdAt) || null;
     const hasAnswer = Boolean(answer);
+    const sceneSelected = state.sceneSelectedMemberId === member.id;
 
     return h(
       'article',
       {
-        class: `member-card mstatus-${status}${member.enabled ? '' : ' is-disabled'}`,
+        class: `member-card mstatus-${status}${member.enabled ? '' : ' is-disabled'}${sceneSelected ? ' is-scene-selected' : ''}`,
         dataset: { memberId: member.id },
+        'aria-current': sceneSelected ? 'true' : undefined,
         style: memberStyle(member),
       },
       h(
@@ -1638,6 +1641,16 @@ function renderMembers() {
             'button',
             {
               type: 'button',
+              class: 'btn btn-ghost btn-xs scene-jump-btn',
+              title: '3D 오피스에서 이 AI의 책상으로 이동',
+              on: { click: () => focusSceneMember(member.id) },
+            },
+            '🪑 3D에서 보기',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
               class: 'btn btn-ghost btn-xs',
               disabled: !latest,
               title: latest ? `${member.name}에 붙여넣을 지시문 복사` : '아직 복사할 지시가 없어요',
@@ -1660,7 +1673,78 @@ function renderMembers() {
   });
 
   grid.replaceChildren(...cards);
+  syncSceneState();
 }
+
+/* --------------------------------------------------------------------------
+   3D 씬 연동 — scene.js 와는 CustomEvent 로만 연결
+   -------------------------------------------------------------------------- */
+function sceneMembersPayload() {
+  return getRoster().map((member) => {
+    const { status } = getMemberSummary(member.id);
+    return {
+      id: member.id,
+      name: member.name,
+      emoji: member.emoji,
+      role: member.role,
+      color: member.color,
+      enabled: member.enabled,
+      custom: member.custom,
+      status,
+    };
+  });
+}
+
+function syncSceneState() {
+  const payload = { room: state.room, members: sceneMembersPayload() };
+  window.__pickleOfficeSceneState = payload;
+  try {
+    window.dispatchEvent(new CustomEvent('pickle-office:scene-state', { detail: payload }));
+  } catch (error) {
+    /* 3D 씬 연동은 선택 사항이라 실패해도 본문 기능에는 영향이 없다 */
+  }
+}
+
+function applySceneSelectionHighlight(id) {
+  const grid = $('#memberGrid');
+  if (!grid) return;
+  for (const card of $$('.member-card', grid)) {
+    const selected = Boolean(id) && card.dataset.memberId === id;
+    card.classList.toggle('is-scene-selected', selected);
+    if (selected) card.setAttribute('aria-current', 'true');
+    else card.removeAttribute('aria-current');
+  }
+}
+
+function focusSceneMember(memberId) {
+  const member = getMemberById(memberId);
+  if (!member) return;
+  state.sceneSelectedMemberId = memberId;
+  applySceneSelectionHighlight(memberId);
+  if (window.PickleOfficeScene && typeof window.PickleOfficeScene.setView === 'function') {
+    window.PickleOfficeScene.setView(`member:${memberId}`);
+  }
+  const stage = $('#scene-stage');
+  if (stage && typeof stage.scrollIntoView === 'function') {
+    const rect = stage.getBoundingClientRect();
+    if (rect.top < -20 || rect.bottom < window.innerHeight * 0.6) {
+      stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+}
+
+window.addEventListener('pickle-office:scene-select', (event) => {
+  const id = event && event.detail && event.detail.id ? String(event.detail.id) : null;
+  state.sceneSelectedMemberId = id;
+  applySceneSelectionHighlight(id);
+});
+
+window.addEventListener('pickle-office:scene-ready', () => {
+  syncSceneState();
+  if (window.PickleOfficeScene && state.sceneSelectedMemberId) {
+    window.PickleOfficeScene.setView(`member:${state.sceneSelectedMemberId}`);
+  }
+});
 
 /* --------------------------------------------------------------------------
    실시간 비교 · 지시 기록
@@ -2918,6 +3002,10 @@ function bindEvents() {
   on('#modeButton', 'click', openDbDialog);
   on('#roomButton', 'click', openRoomDialog);
   on('#openManageBtn', 'click', openManageDialog);
+  on('#sceneScrollBtn', 'click', () => {
+    const main = $('#main');
+    if (main && typeof main.scrollIntoView === 'function') main.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   on('#profileForm', 'submit', handleProfileSubmit);
   on('#memberForm', 'submit', handleMemberSubmit);

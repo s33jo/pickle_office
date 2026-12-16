@@ -3,46 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>합동 비서실 · Private Salon</title>
-  <meta name="description" content="딥 그린과 샴페인 골드의 부티크 살롱 콘셉트로 꾸민 프라이빗 AI 비서실 — 피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(＋커스텀 AI)에게 한 번에 지시하고 답변을 나란히 비교해요">
-  <meta name="theme-color" content="#082419">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23082419'/%3E%3Crect x='4.5' y='4.5' width='55' height='55' rx='9' fill='none' stroke='%23C8A253' stroke-width='1.5'/%3E%3Ctext x='32' y='44' font-family='Georgia,serif' font-size='32' fill='%23E8D49E' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
+  <title>합동 비서실 · 3D Skyline Salon</title>
+  <meta name="description" content="트와일라잇 스카이라인의 3D 펜트하우스 비서실 — 딥 에메랄드와 샴페인 골드의 부티크 살롱에서 피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(＋커스텀 AI)에게 한 번에 지시하고 답변을 나란히 비교해요">
+  <meta name="theme-color" content="#141926">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23141926'/%3E%3Crect x='4.5' y='4.5' width='55' height='55' rx='9' fill='none' stroke='%23C8A253' stroke-width='1.5'/%3E%3Crect x='17' y='17' width='13' height='13' rx='3' fill='%235b8def'/%3E%3Crect x='34' y='17' width='13' height='13' rx='3' fill='%238b7cf6'/%3E%3Crect x='17' y='34' width='13' height='13' rx='3' fill='%23f2b94a'/%3E%3Crect x='34' y='34' width='13' height='13' rx='3' fill='%2334d399'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261216e">
+  <link rel="stylesheet" href="styles.css?v=20261216f">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 
-  <header class="topbar">
+  <header class="topbar topbar-glass" id="topbar">
     <div class="topbar-inner">
       <a class="brand" href="./" aria-label="합동 비서실 처음으로">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 46 46" focusable="false" aria-hidden="true">
-            <circle cx="23" cy="23" r="20.6" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.7"/>
-            <circle cx="23" cy="23" r="17.4" fill="none" stroke="currentColor" stroke-width="0.55" opacity="0.45"/>
-            <path d="M23 5.6v3.1M23 37.3v3.1M5.6 23h3.1M37.3 23h3.1" stroke="currentColor" stroke-width="0.8" opacity="0.55"/>
-            <text x="23" y="30" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="17" font-weight="500" fill="currentColor">P</text>
+            <rect x="2.5" y="2.5" width="41" height="41" rx="12" fill="rgba(14,22,34,0.72)" stroke="rgba(232,212,158,0.42)" stroke-width="1.2"/>
+            <rect x="10" y="10" width="11" height="11" rx="2.8" fill="#5b8def"/>
+            <rect x="25" y="10" width="11" height="11" rx="2.8" fill="#8b7cf6"/>
+            <rect x="10" y="25" width="11" height="11" rx="2.8" fill="#f2b94a"/>
+            <rect x="25" y="25" width="11" height="11" rx="2.8" fill="#34d399"/>
           </svg>
         </span>
         <span class="brand-text">
-          <span class="brand-over">Private Salon</span>
+          <span class="brand-over">Private Salon · Skyline</span>
           <span class="brand-title">합동 비서실</span>
           <span class="brand-sub">Pickle Joint Office · 6 AI Concierge</span>
         </span>
       </a>
 
       <div class="topbar-actions">
-        <button class="chip chip-room" id="roomButton" type="button" title="방 코드 바꾸기 / 초대 링크 복사" aria-haspopup="dialog">
+        <button class="mode-badge mode-demo" id="modeButton" type="button" title="실시간 DB 연결 상태 · 설정 열기" aria-haspopup="dialog">
+          <span class="mode-dot" aria-hidden="true"></span>
+          <span id="modeLabel" aria-live="polite">로컬 데모 모드</span>
+        </button>
+
+        <button class="chip chip-room" id="roomButton" type="button" title="실시간 DB · 방 코드 바꾸기 / 초대 링크 복사" aria-haspopup="dialog">
+          <span class="chip-db hide-sm">실시간 DB</span>
           <span class="chip-label">방</span>
           <span class="chip-value" id="roomCodeLabel">office</span>
           <span class="chip-caret" aria-hidden="true">▾</span>
-        </button>
-
-        <button class="mode-badge mode-demo" id="modeButton" type="button" title="DB 연결 설정 열기" aria-haspopup="dialog">
-          <span class="mode-dot" aria-hidden="true"></span>
-          <span id="modeLabel" aria-live="polite">로컬 데모 모드</span>
         </button>
 
         <button class="btn btn-ghost btn-sm" id="openDbSettingsBtn" type="button" aria-label="DB 연결 설정" title="DB 연결 설정">
@@ -52,9 +62,34 @@
         <button class="btn btn-primary btn-sm" id="openProfileBtn" type="button">
           <span aria-hidden="true">👤</span><span class="hide-xs">내 프로필</span>
         </button>
+
+        <button class="scene-toggle" id="sceneScrollBtn" type="button" aria-label="작업 패널로 이동" title="작업 패널 열기">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <rect x="4" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="13" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="4" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="13" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
+
+  <!-- 0. 3D 시티뷰 오피스 히어로 -->
+  <section class="scene-stage" id="scene-stage" aria-label="합동 비서실 3D 시티뷰 오피스">
+    <canvas id="scene-canvas" class="scene-canvas" aria-hidden="true"></canvas>
+    <div class="scene-vignette" aria-hidden="true"></div>
+    <div class="scene-labels" id="sceneLabels"></div>
+    <div class="scene-hint" id="sceneHint" aria-hidden="true">
+      <span class="scene-hint-item">🖱️ 드래그로 회전 · 스크롤로 확대</span>
+      <span class="scene-hint-item">✨ AI 책상을 눌러 집중 보기</span>
+    </div>
+    <div class="scene-fallback" id="sceneFallback" hidden>3D 장면을 불러오는 중…</div>
+    <nav class="camera-bar" id="cameraBar" aria-label="3D 카메라 시점 선택">
+      <button class="cam-pill is-active" type="button" data-view="overview" aria-pressed="true">전체 뷰</button>
+      <button class="cam-pill" type="button" data-view="city" aria-pressed="false">시티뷰</button>
+    </nav>
+  </section>
 
   <div class="salon-band" aria-hidden="true">
     <span class="salon-rule"></span>
@@ -431,6 +466,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="app.js?v=20261216e"></script>
+  <script type="module" src="scene.js?v=20261216f"></script>
+  <script type="module" src="app.js?v=20261216f"></script>
 </body>
 </html>
