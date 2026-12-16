@@ -5384,6 +5384,8 @@ textarea.command-input:focus {
 .slot-empty-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5px;
   margin-left: auto;
 }
@@ -5414,6 +5416,28 @@ textarea.command-input:focus {
   background: rgba(253, 230, 138, 0.16) !important;
   border-color: rgba(253, 230, 138, 0.6) !important;
   color: #fffbe8 !important;
+}
+
+/* 제미나이 원터치 자동 답변 */
+.slot-gemini-btn {
+  padding: 5px 10px !important;
+  border-radius: 8px !important;
+  background: linear-gradient(180deg, #7c9cff 0%, #4a63d8 100%) !important;
+  border: 1px solid #aebeff !important;
+  color: #f6f9ff !important;
+  font-size: 11.5px !important;
+  font-weight: 900 !important;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px -8px rgba(124, 156, 255, 0.95);
+}
+.slot-gemini-btn:hover {
+  background: linear-gradient(180deg, #a3baff 0%, #6c84f0 100%) !important;
+  color: #ffffff !important;
+}
+.slot-gemini-btn[disabled] {
+  opacity: 0.62 !important;
+  cursor: progress;
 }
 
 .slot-meta {

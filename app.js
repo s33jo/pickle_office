@@ -17,6 +17,12 @@ const MAX_ANSWER_LENGTH = 4000;
 const MAX_NOTE_LENGTH = 1000;
 const MAX_MEMBERS = 12;
 
+/* 제미나이 답변을 대신 불러 주는 Cloudflare Worker 중계 서버 */
+const AI_RELAY_URL = 'https://pickle-office.window0161.workers.dev';
+const AI_RELAY_TIMEOUT_MS = 60_000;
+const AI_RELAY_MEMBER_ID = 'gemini';
+const AI_RELAY_UPDATED_BY = '제미나이';
+
 const LS = {
   profile: 'pickle-office:profile:v1',
   firebaseConfig: 'pickle-office:firebase-config:v1',
@@ -1592,6 +1598,12 @@ async function handleBroadcastSubmit(event) {
     updateInstructionCharCount();
     showToast(`${selected.map((member) => member.name).join(', ')}에게 지시를 보냈어요.`);
     renderAll();
+
+    // 제미나이를 대상으로 보냈다면 중계 서버에서 답변을 받아 칸을 채운다.
+    // (지시 전송을 막지 않도록 기다리지 않고 백그라운드로 진행한다)
+    if (targets[AI_RELAY_MEMBER_ID]) {
+      requestGeminiAutoAnswer(id, text.slice(0, MAX_INSTRUCTION_LENGTH));
+    }
   } catch (error) {
     handleBackendError(error);
   }
@@ -1894,6 +1906,133 @@ function selectInstruction(id) {
   }
 }
 
+/* --------------------------------------------------------------------------
+   제미나이 자동 답변 (Cloudflare Worker 중계)
+   - AI_RELAY_URL 로 지시문을 보내 답변을 받아 responses/{instId}/gemini 에 기록
+   - 실패해도 슬롯이 '작업중'에 갇히지 않도록 항상 '대기중'으로 되돌린다
+   -------------------------------------------------------------------------- */
+const geminiAutoPending = new Set(); // 같은 지시에 대한 중복 요청 방지
+
+function relayNow() {
+  if (state.backend && typeof state.backend.now === 'function') return state.backend.now();
+  return Date.now();
+}
+
+function relayErrorMessage(status, rawMessage) {
+  const detail = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+  if (status === 404) return '중계 서버(Worker)가 아직 켜지지 않았어요. Cloudflare에서 Production 스위치를 켜 주세요.';
+  if (status === 502 || status === 503) return detail || '중계 서버가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.';
+  if (/GEMINI_API_KEY/i.test(detail)) return '중계 서버에 GEMINI_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
+  if (detail) return detail;
+  return status ? `중계 서버 오류 (HTTP ${status})` : '중계 서버 오류';
+}
+
+async function fetchGeminiAnswer(prompt) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), AI_RELAY_TIMEOUT_MS) : null;
+  try {
+    const response = await fetch(AI_RELAY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+      signal: controller ? controller.signal : undefined,
+    });
+
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (error) {
+      data = null;
+    }
+
+    if (!response.ok) {
+      const message = data && typeof data.error === 'string' ? data.error : '';
+      throw new Error(relayErrorMessage(response.status, message));
+    }
+    if (!data || data.ok !== true || typeof data.answer !== 'string' || !data.answer.trim()) {
+      const message = data && typeof data.error === 'string' ? data.error : '';
+      throw new Error(relayErrorMessage(response.status, message) || '중계 서버가 빈 답변을 보냈어요.');
+    }
+    return data.answer.trim();
+  } catch (error) {
+    if (error && error.name === 'AbortError') {
+      throw new Error('중계 서버 응답이 너무 늦어요(60초). 잠시 후 다시 시도해 주세요.');
+    }
+    if (error && error.name === 'TypeError') {
+      throw new Error('중계 서버에 닿지 못했어요. 인터넷 연결과 Worker 상태를 확인해 주세요.');
+    }
+    throw error instanceof Error ? error : new Error(String(error));
+  } finally {
+    if (timer) window.clearTimeout(timer);
+  }
+}
+
+async function runGeminiAutoAnswer(instructionId, prompt) {
+  if (!state.backend || !instructionId) return;
+  if (geminiAutoPending.has(instructionId)) return;
+  geminiAutoPending.add(instructionId);
+  renderCompare();
+
+  try {
+    await state.backend.setResponse(instructionId, AI_RELAY_MEMBER_ID, {
+      status: 'working',
+      answer: '',
+      updatedAt: relayNow(),
+      updatedBy: AI_RELAY_UPDATED_BY,
+    });
+    clearBackendFailure();
+
+    const answer = await fetchGeminiAnswer(prompt);
+
+    await state.backend.setResponse(instructionId, AI_RELAY_MEMBER_ID, {
+      status: 'done',
+      answer: answer.slice(0, MAX_ANSWER_LENGTH),
+      updatedAt: relayNow(),
+      updatedBy: AI_RELAY_UPDATED_BY,
+    });
+    clearBackendFailure();
+    renderCompare();
+    renderMembers();
+    renderHistory();
+    showToast('✨ 제미나이 답변이 도착했어요!');
+    recordActivity();
+  } catch (error) {
+    // 중계 실패 · 기록 실패 어느 쪽이든 '작업중'에 남지 않게 되돌린다
+    const message = error && error.message ? String(error.message) : '알 수 없는 오류';
+    try {
+      await state.backend.setResponse(instructionId, AI_RELAY_MEMBER_ID, {
+        status: 'idle',
+        answer: '',
+        updatedAt: relayNow(),
+        updatedBy: AI_RELAY_UPDATED_BY,
+      });
+      renderCompare();
+      renderMembers();
+    } catch (innerError) {
+      handleBackendError(innerError);
+    }
+    showToast(`제미나이 자동 답변 실패 · ${message}`, 'error');
+  } finally {
+    geminiAutoPending.delete(instructionId);
+    renderCompare();
+  }
+}
+
+/* 자동 답변 버튼 · 이미 받은 답변은 건드리지 않는다 */
+function requestGeminiAutoAnswer(instructionId, prompt) {
+  const instruction = instructionList().find((item) => item.id === instructionId);
+  const text = typeof prompt === 'string' ? prompt : instruction && instruction.text ? instruction.text : '';
+  if (!text.trim()) {
+    showToast('지시 내용이 비어 있어 제미나이에게 보낼 수 없어요.', 'error');
+    return;
+  }
+  if (geminiAutoPending.has(instructionId)) return;
+  runGeminiAutoAnswer(instructionId, text).catch((error) => {
+    geminiAutoPending.delete(instructionId);
+    showToast(`제미나이 자동 답변 실패 · ${error && error.message ? error.message : '알 수 없는 오류'}`, 'error');
+  });
+}
+
 function renderCompareSlot(instruction, member) {
   const isTarget = Boolean(instruction.targets && instruction.targets[member.id]);
   const response = getResponse(instruction.id, member.id);
@@ -1993,6 +2132,22 @@ function renderCompareSlot(instruction, member) {
         h(
           'div',
           { class: 'slot-empty-actions' },
+          member.id === AI_RELAY_MEMBER_ID && statusKey !== 'done'
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'btn btn-xs slot-gemini-btn',
+                  title: '제미나이가 이 지시를 바로 읽고 답변을 채워요',
+                  'aria-label': `${member.name} 자동 답변 받기`,
+                  disabled: statusKey === 'working' || geminiAutoPending.has(instruction.id),
+                  on: { click: () => requestGeminiAutoAnswer(instruction.id) },
+                },
+                statusKey === 'working' || geminiAutoPending.has(instruction.id)
+                  ? '⚡ 답변 생성 중…'
+                  : '⚡ 제미나이 자동 답변',
+              )
+            : null,
           h(
             'button',
             {
