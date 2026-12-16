@@ -1022,7 +1022,7 @@ function buildForest() {
   forestMats.ground = groundMat;
 
   /* 능선 — 멀수록 밝고 흐린 색의 큰 언덕, 가까울수록 짙은 언덕 */
-  const hillGeo = new THREE.ConeGeometry(1, 1, 6, 1);
+  const hillGeo = new THREE.ConeGeometry(1, 1, 9, 1);
   const farMat = new THREE.MeshBasicMaterial({ color: 0xa6bfb0, fog: true });
   const midMat = new THREE.MeshLambertMaterial({ color: 0x5d8a70, fog: true });
   forestMats.ridgeFar = farMat;
@@ -1054,8 +1054,8 @@ function buildForest() {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     forest.add(mesh);
   };
-  placeHills(farMat, 26, 104, 158, 14, 40, 42, 78);
-  placeHills(midMat, 22, 58, 98, 7, 20, 22, 46);
+  placeHills(farMat, 30, 104, 165, 10, 26, 52, 92);
+  placeHills(midMat, 26, 58, 100, 6, 16, 28, 50);
 
   /* 입체 소나무 — 원뿔 3단 + 기둥, 인스턴스로 한 번에 그린다 */
   const treeCount = isCompact ? 300 : 520;
@@ -1184,7 +1184,7 @@ function buildForest() {
   fireflyMat = new THREE.PointsMaterial({
     map: glowTex,
     color: 0xd9ffb4,
-    size: 0.55,
+    size: 1.15,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -3362,7 +3362,7 @@ function updateSceneAnimations(dt, t) {
     }
     attr.needsUpdate = true;
     if (fireflyMat) {
-      fireflyMat.size = 0.5 + Math.sin(t * 1.6) * 0.07;
+      fireflyMat.size = 1.1 + Math.sin(t * 1.6) * 0.16;
       const baseOpacity = timePalette.current ? timePalette.current.firefly : 0.9;
       fireflyMat.opacity = baseOpacity * (0.62 + 0.38 * Math.sin(t * 2.05));
     }
