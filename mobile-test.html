@@ -23,7 +23,11 @@
   <script>
     const phone = document.getElementById('phone');
     const readout = document.getElementById('readout');
-    const width = Number(new URLSearchParams(location.search).get('w') || 390);
+    const params = new URLSearchParams(location.search);
+    const width = Number(params.get('w') || 390);
+    const room = params.get('room') || 'widnow0161';
+    /* 검증 페이지는 항상 최신 배포를 봐야 하므로 캐시 무효화 값을 붙인다 */
+    phone.src = './?room=' + encodeURIComponent(room) + '&cb=' + Date.now();
     phone.style.width = width + 'px';
     document.title = '모바일 검증 · ' + width + '×844';
 
