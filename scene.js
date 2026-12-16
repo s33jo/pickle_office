@@ -18,20 +18,21 @@ const EVENT_SELECT = 'pickle-office:scene-select';
 
 const STATUS_LABEL = { idle: '대기 중', working: '작업 중', done: '답변 완료' };
 const FALLBACK_COLOR = '#c8a253';
-/* 책상 배치 순서 — app.js 의 AI_MEMBERS 순서와 같게 맞춘다(자동 AI 1~3번이 앞줄 왼쪽부터)
+/* 책상 배치 순서 — app.js 의 AI_MEMBERS 순서와 같게 맞춘다(자동 AI 1~4번이 앞줄 왼쪽부터)
    시계 모델은 member.id 기준 WATCH_SPECS 로 따로 매핑되므로 순서가 바뀌어도 각 AI의 롤렉스는 그대로다. */
-const BUILTIN_IDS = ['pickle', 'gemini', 'groq', 'gpt', 'claude', 'perplexity', 'muse'];
+const BUILTIN_IDS = ['pickle', 'gemini', 'groq', 'openrouter', 'gpt', 'claude', 'perplexity', 'muse'];
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /* 책상 배치 슬롯 — 와이드(가로) / 컴팩트(세로·모바일) */
 const DESK_SLOTS_WIDE = [
-  { x: -8.4, z: 1.5 },
-  { x: -5.6, z: 0.86 },
-  { x: -2.8, z: 0.5 },
-  { x: 0, z: 0.35 },
-  { x: 2.8, z: 0.5 },
-  { x: 5.6, z: 0.86 },
-  { x: 8.4, z: 1.5 },
+  { x: -9.2, z: 1.5 },
+  { x: -6.57, z: 0.95 },
+  { x: -3.94, z: 0.58 },
+  { x: -1.31, z: 0.36 },
+  { x: 1.31, z: 0.36 },
+  { x: 3.94, z: 0.58 },
+  { x: 6.57, z: 0.95 },
+  { x: 9.2, z: 1.5 },
 ];
 const CUSTOM_SLOTS_WIDE = [
   { x: -7.4, z: -2.45 },
@@ -42,13 +43,14 @@ const CUSTOM_SLOTS_WIDE = [
   { x: 7.4, z: -2.45 },
 ];
 const DESK_SLOTS_COMPACT = [
-  { x: -1.5, z: 3.2 },
-  { x: 1.5, z: 3.2 },
-  { x: -2.9, z: 0.0 },
-  { x: 0, z: 0.0 },
-  { x: 2.9, z: 0.0 },
-  { x: -1.5, z: -3.2 },
-  { x: 1.5, z: -3.2 },
+  { x: -2.0, z: 3.3 },
+  { x: 2.0, z: 3.3 },
+  { x: -3.0, z: 0.15 },
+  { x: 0, z: 0.15 },
+  { x: 3.0, z: 0.15 },
+  { x: -3.2, z: -3.0 },
+  { x: 0, z: -3.0 },
+  { x: 3.2, z: -3.0 },
 ];
 const CUSTOM_SLOTS_COMPACT = [
   { x: -3.25, z: -5.0 },
@@ -1422,6 +1424,21 @@ const WATCH_SPECS = {
     accent: '#f97316',
     crownGuards: true,
   },
+  openrouter: {
+    model: 'DAY-DATE',
+    nick: '프레지던트',
+    caseMetal: 'gold',
+    linkMain: 'gold',
+    linkSide: 'gold',
+    bracelet: 'president',
+    bezel: 'fluted_gold',
+    dial: { style: 'sunburst', base: '#2b1554', light: '#7c5ce0', dark: '#120827', txt: '#f4ecff' },
+    date: true,
+    cyclops: true,
+    second: '#e8cf8f',
+    accent: '#a78bfa',
+    crownGuards: false,
+  },
 };
 
 const WATCH_SPEC_DEFAULT = {
@@ -2169,6 +2186,21 @@ function buildBracelet(spec, M) {
         ];
         for (const col of cols) {
           const link = new THREE.Mesh(new THREE.BoxGeometry(col.w * taper, segLen * 0.82, 0.013), col.mat);
+          link.position.copy(mid).add(new THREE.Vector3(col.x * taper, 0, 0));
+          link.quaternion.copy(quat);
+          g.add(link);
+        }
+      } else if (kind === 'president') {
+        // 프레지던트: 가운데 세 줄은 반원형으로 둥글고 양끝은 납작한 5열 링크
+        const cols = [
+          { w: 0.019, x: -0.029, mat: sideMat },
+          { w: 0.012, x: -0.013, mat: centerMat },
+          { w: 0.015, x: 0, mat: centerMat },
+          { w: 0.012, x: 0.013, mat: centerMat },
+          { w: 0.019, x: 0.029, mat: sideMat },
+        ];
+        for (const col of cols) {
+          const link = new THREE.Mesh(new THREE.BoxGeometry(col.w * taper, segLen * 0.84, 0.012), col.mat);
           link.position.copy(mid).add(new THREE.Vector3(col.x * taper, 0, 0));
           link.quaternion.copy(quat);
           g.add(link);

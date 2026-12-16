@@ -2,7 +2,7 @@
    합동 비서실 · Pickle Joint Office — app.js
    - 순수 ES Module (빌드 도구 없음)
    - "피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(+커스텀)"에게
-     한 번에 지시하고, 7개 AI 슬롯의 상태·답변을 실시간으로 비교
+     한 번에 지시하고, 8개 AI 슬롯의 상태·답변을 실시간으로 비교
    - Firebase Realtime Database(Web v10 modular SDK, CDN) 연동
    - Firebase 설정이 없으면 localStorage 기반 '로컬 데모 모드'로 동작
    ========================================================================== */
@@ -25,6 +25,7 @@ const AI_RELAY_TIMEOUT_MS = 60_000;
 const AI_RELAY_PROVIDERS = {
   gemini: { memberId: 'gemini', provider: 'gemini', name: '제미나이', emoji: '✨' },
   groq: { memberId: 'groq', provider: 'groq', name: '그록', emoji: '⚡' },
+  openrouter: { memberId: 'openrouter', provider: 'openrouter', name: '오픈라우터', emoji: '🌐' },
 };
 const AI_RELAY_MEMBER_IDS = Object.keys(AI_RELAY_PROVIDERS);
 
@@ -49,15 +50,16 @@ const DEFAULT_FIREBASE_CONFIG = {
 const LOCAL_ONLY_FLAG = '1';
 
 /* --------------------------------------------------------------------------
-   AI 멤버 정의 (기본 7개 + 방에서 추가하는 커스텀 멤버)
+   AI 멤버 정의 (기본 8개 + 방에서 추가하는 커스텀 멤버)
    -------------------------------------------------------------------------- */
-/* 자동 답변 AI(피클·제미나이·그록)를 항상 1~3번으로 먼저 보여 주고,
-   수동 복사·붙여넣기 AI(지피티·클로드·퍼플렉시티·뮤즈)가 4~7번으로 뒤를 잇는다.
+/* 자동 답변 AI(피클·제미나이·그록·오픈라우터)를 항상 1~4번으로 먼저 보여 주고,
+   수동 복사·붙여넣기 AI(지피티·클로드·퍼플렉시티·뮤즈)가 5~8번으로 뒤를 잇는다.
    auto 값이 있으면 칩·카드·비교 슬롯에 '⚡ 자동' 배지가 붙는다. */
 const AI_MEMBERS = [
   { id: 'pickle', name: '피클', emoji: '🥒', color: '#34d399', soft: '#0e3328', defaultRole: '비서실장 · 종합 정리', auto: '1분마다 자동 답변' },
   { id: 'gemini', name: '제미나이', emoji: '✨', color: '#7c9cff', soft: '#16203a', defaultRole: '리서치 · 정보 조사', auto: '자동 중계 · Google 검색' },
   { id: 'groq', name: '그록', emoji: '⚡', color: '#f97316', soft: '#331d0f', defaultRole: '초고속 무료 AI · 브레인스토밍', auto: '자동 중계 · 무료 초고속' },
+  { id: 'openrouter', name: '오픈라우터', emoji: '🌐', color: '#a78bfa', soft: '#241a3d', defaultRole: '무료 다중 AI · 심층 분석', auto: '자동 중계 · 무료 :free 모델' },
   { id: 'gpt', name: '지피티', emoji: '🤖', color: '#2dd4bf', soft: '#0f2f2c', defaultRole: '기획 · 글쓰기' },
   { id: 'claude', name: '클로드', emoji: '🟠', color: '#f59e6b', soft: '#33201a', defaultRole: '분석 · 검토' },
   { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#38bdf8', soft: '#102a3a', defaultRole: '실시간 검색 · 출처 정리' },
@@ -506,6 +508,7 @@ const state = {
   compareFilter: 'all', // 'all' | 'answered'
   compareLarge: false, // 답변 크게 보기
   sendStatus: null, // 방금 보낸 지시의 진행 표시 { instructionId, total, completedAt }
+  crossReview: null, // 🤝 AI 상호검증 진행 중인 지시 id (동시 실행 방지)
   answerWatch: new Set(), // 이번 접속에서 보낸 지시 — 답변이 도착하면 바로 보기 토스트를 띄운다
   memberDialog: { memberId: null, instructionId: null },
   feedFilter: 'all',
@@ -1900,7 +1903,7 @@ async function handleBroadcastSubmit(event) {
     renderAll();
     jumpToCompareAfterSend(id);
 
-    // 제미나이·그록을 대상으로 보냈다면 중계 서버에서 각각 답변을 받아 칸을 채운다.
+    // 제미나이·그록·오픈라우터를 대상으로 보냈다면 중계 서버에서 각각 답변을 받아 칸을 채운다.
     // (지시 전송을 막지 않도록 기다리지 않고 백그라운드로 나란히 진행한다)
     for (const relayMemberId of AI_RELAY_MEMBER_IDS) {
       if (targets[relayMemberId]) {
@@ -1913,7 +1916,7 @@ async function handleBroadcastSubmit(event) {
 }
 
 /* --------------------------------------------------------------------------
-   AI 멤버 보드 (7개 + 커스텀)
+   AI 멤버 보드 (8개 + 커스텀)
    -------------------------------------------------------------------------- */
 function memberStatusIcon(status) {
   if (status === 'done') return '✅';
@@ -2215,7 +2218,7 @@ function selectInstruction(id) {
 }
 
 /* --------------------------------------------------------------------------
-   AI 자동 답변 (Cloudflare Worker 중계) — 제미나이 ✨ · 그록 ⚡
+   AI 자동 답변 (Cloudflare Worker 중계) — 제미나이 ✨ · 그록 ⚡ · 오픈라우터 🌐
    - AI_RELAY_URL 로 { prompt, provider } 를 보내 답변을 받아 responses/{instId}/{memberId} 에 기록
    - 실패해도 슬롯이 '작업중'에 갇히지 않도록 항상 '대기중'으로 되돌린다
    -------------------------------------------------------------------------- */
@@ -2240,6 +2243,7 @@ function relayErrorMessage(status, rawMessage) {
   if (status === 502 || status === 503) return detail || '중계 서버가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.';
   if (/GEMINI_API_KEY/i.test(detail)) return '중계 서버에 GEMINI_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
   if (/GROQ_API_KEY/i.test(detail)) return '중계 서버에 GROQ_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
+  if (/OPENROUTER_API_KEY/i.test(detail)) return '중계 서버에 OPENROUTER_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
   if (/rate limit|too many requests/i.test(detail)) return '무료 사용량 한도에 잠시 닿았어요. 1분쯤 뒤에 다시 시도해 주세요.';
   if (detail) return detail;
   return status ? `중계 서버 오류 (HTTP ${status})` : '중계 서버 오류';
@@ -2379,6 +2383,176 @@ function relaySlotButton(member, instruction, statusKey) {
     },
     busy ? '⚡ 답변 생성 중…' : `⚡ ${member.name} 자동 답변`,
   );
+}
+
+/* --------------------------------------------------------------------------
+   🤝 AI 상호검증 — 서로 검증 → 피클 최종 결론
+   - 이미 답한 자동 중계 AI(제미나이·그록·오픈라우터)에게 다른 AI들의 답변을 보여 주고
+     "틀린 사실 · 빠진 핵심 · 동의하는 점" 검증을 받아 각 AI 답변 끝에 붙인다.
+   - 그다음 피클 앞으로 최종 결론 지시를 새로 보내, 1분 워처가 모든 답변 + 검증을
+     읽고 [피클 최종 결론]을 쓰게 한다. (기존 답변은 지우지 않는다)
+   -------------------------------------------------------------------------- */
+const CROSS_REVIEW_MARK = '[🔍 상호검증 결과]';
+const CROSS_REVIEW_PER_ANSWER = 1400; // 다른 AI 한 명당 검증 프롬프트에 넣는 답변 길이
+const CROSS_REVIEW_MIN_ANSWERS = 2;
+
+/* 상호검증 결과가 붙기 전의 순수 답변 */
+function baseAnswerOf(instruction, memberId) {
+  if (!instruction) return '';
+  const response = getResponse(instruction.id, memberId);
+  const answer = response && typeof response.answer === 'string' ? response.answer : '';
+  const cut = answer.indexOf(CROSS_REVIEW_MARK);
+  return (cut >= 0 ? answer.slice(0, cut) : answer).trim();
+}
+
+function crossReviewPlan(instruction) {
+  const answers = instruction ? answersOf(instruction).map(({ member }) => ({ member, answer: baseAnswerOf(instruction, member.id) })).filter((item) => item.answer) : [];
+  const reviewers = answers.filter(({ member }) => Boolean(AI_RELAY_PROVIDERS[member.id]));
+  return {
+    answers,
+    reviewers,
+    answered: answers.length,
+    ready: answers.length >= CROSS_REVIEW_MIN_ANSWERS && reviewers.length > 0,
+  };
+}
+
+function isCrossReviewRunning(instructionId) {
+  return Boolean(instructionId) && state.crossReview === instructionId;
+}
+
+function buildCrossReviewPrompt(instruction, reviewer, others) {
+  const lines = [
+    '🤝 AI 상호검증 요청',
+    `원래 질문: ${instruction.text}`,
+    '',
+    '함께 답한 다른 AI들의 답변:',
+  ];
+  others.forEach(({ member, answer }) => {
+    lines.push(`— ${member.emoji} ${member.name}: ${excerpt(answer, CROSS_REVIEW_PER_ANSWER)}`);
+  });
+  lines.push('');
+  lines.push(`${reviewer.name} 본인의 답변은 검증 대상에서 뺐습니다.`);
+  lines.push('위 다른 AI들의 답변에서 1) 틀린 사실 2) 빠진 핵심 3) 동의하는 점을 3줄로 날카롭게 검증해 주세요.');
+  lines.push('짧은 한국어 문장으로 쓰고, 마지막 줄은 "한 줄 총평: ..."으로 마무리하세요. ###, ** 같은 기호는 쓰지 마세요.');
+  return lines.join('\n');
+}
+
+async function runCrossVerification(instructionId) {
+  if (!state.backend) {
+    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
+    return;
+  }
+  const instruction = instructionId ? getInstructionById(instructionId) : null;
+  if (!instruction) {
+    showToast('먼저 비교할 지시를 하나 골라 주세요.', 'error');
+    return;
+  }
+  if (isCrossReviewRunning(instruction.id)) return;
+
+  const plan = crossReviewPlan(instruction);
+  if (plan.answered < CROSS_REVIEW_MIN_ANSWERS) {
+    showToast(`AI 답변이 ${CROSS_REVIEW_MIN_ANSWERS}개 이상 모여야 상호검증을 할 수 있어요.`);
+    return;
+  }
+  if (plan.reviewers.length === 0) {
+    showToast('자동 답변 AI(제미나이·그록·오픈라우터) 중 답한 AI가 있어야 상호검증을 할 수 있어요. 그 AI들도 대상으로 보내 주세요.', 'error');
+    return;
+  }
+
+  state.crossReview = instruction.id;
+  renderCompareCounts(instruction);
+  renderCompare();
+  showToast(
+    `🤝 상호검증 시작 · ${plan.reviewers.map(({ member }) => member.name).join('·')}가 서로의 답변을 검증해요.`,
+    'info',
+    { duration: 9000 },
+  );
+
+  const failures = [];
+  let done = 0;
+
+  try {
+    await Promise.all(
+      plan.reviewers.map(async ({ member }) => {
+        const relay = AI_RELAY_PROVIDERS[member.id];
+        const others = plan.answers.filter((item) => item.member.id !== member.id);
+        if (!others.length) return;
+        try {
+          const review = (await fetchRelayAnswer(relay.provider, buildCrossReviewPrompt(instruction, member, others))).trim();
+          const baseAnswer = baseAnswerOf(instruction, member.id);
+          const header = `\n\n${CROSS_REVIEW_MARK}\n`;
+          const keep = Math.max(800, MAX_ANSWER_LENGTH - review.length - header.length - 8);
+          const kept = baseAnswer.length > keep ? `${baseAnswer.slice(0, keep)}…` : baseAnswer;
+          const answer = `${kept}${header}${review}`.slice(0, MAX_ANSWER_LENGTH);
+          await state.backend.setResponse(instruction.id, member.id, {
+            status: 'done',
+            answer,
+            updatedAt: relayNow(),
+            updatedBy: `${relay.name} · 상호검증`,
+          });
+          done += 1;
+          clearBackendFailure();
+          renderCompare();
+          renderMembers();
+        } catch (error) {
+          failures.push(`${relay.name}: ${error && error.message ? error.message : '알 수 없는 오류'}`);
+        }
+      }),
+    );
+
+    if (done === 0) {
+      showToast(`상호검증 실패 · ${failures[0] || '중계 서버 응답이 없어요.'}`, 'error');
+      return;
+    }
+
+    // 피클에게 최종 결론 지시를 새로 보낸다 (기존 답변·검증 결과는 그대로 둔다)
+    const now = state.backend.now();
+    const question = excerpt(instruction.text, 700);
+    const text = [
+      '[🤝 AI 상호검증 → 피클 최종 결론]',
+      `원 지시 ID: ${instruction.id}`,
+      `원 질문: ${question}`,
+      '',
+      `원 지시에 대한 모든 AI의 답변과 각 답변 끝의 ${CROSS_REVIEW_MARK} 블록을 읽고, 서로 틀린 사실은 바로잡아 [피클 최종 결론] 하나로 정리해 주세요.`,
+    ]
+      .join('\n')
+      .slice(0, MAX_INSTRUCTION_LENGTH);
+    const id = await state.backend.addInstruction({
+      text,
+      targets: { pickle: true },
+      createdBy: '🤝 AI 상호검증',
+      createdById: state.clientId,
+      createdAt: now,
+    });
+    await state.backend.setResponse(id, 'pickle', {
+      status: 'idle',
+      answer: '',
+      updatedAt: now,
+      updatedBy: '상호검증 요청',
+    });
+    clearBackendFailure();
+    await recordActivity();
+    state.selectedInstructionId = id;
+    renderAll();
+    showToast(
+      `🤝 상호검증 완료 · ${done}개 AI가 검증했어요. 1분 안에 피클이 최종 결론을 올려요.`,
+      'info',
+      {
+        duration: 14_000,
+        action: {
+          label: '피클 최종 결론 보기',
+          onClick: () => goToAnswer(id, 'pickle'),
+        },
+      },
+    );
+    if (failures.length) {
+      window.setTimeout(() => showToast(`일부 검증 실패 · ${failures[0]}`, 'error'), 1200);
+    }
+  } finally {
+    state.crossReview = null;
+    renderCompareCounts(getInstructionById(instruction.id));
+    renderCompare();
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -2534,6 +2708,22 @@ function buildAnswerContent(text) {
       code.textContent = codeLines.join('\n');
       pre.append(code);
       fragment.append(pre);
+      continue;
+    }
+
+    // [🔍 상호검증 결과] — 검증 섹션 구분 헤더
+    if (trimmed.startsWith(CROSS_REVIEW_MARK)) {
+      const head = document.createElement('div');
+      head.className = 'md-crossreview-head';
+      const icon = document.createElement('span');
+      icon.className = 'md-crossreview-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '🔍';
+      const label = document.createElement('span');
+      label.textContent = '상호검증 결과 · 다른 AI들이 이 답변을 검증했어요';
+      head.append(icon, label);
+      fragment.append(head);
+      i += 1;
       continue;
     }
 
@@ -2896,12 +3086,18 @@ function renderCompareCounts(instruction) {
   const allCount = $('#compareAllCount');
   const answeredCount = $('#compareAnsweredCount');
   const copyBtn = $('#copyAnswersBtn');
+  const crossBtn = $('#crossVerifyBtn');
   if (!instruction) {
     if (allCount) allCount.textContent = '0';
     if (answeredCount) answeredCount.textContent = '0';
     if (copyBtn) {
       copyBtn.disabled = true;
       copyBtn.innerHTML = '<span aria-hidden="true">📋</span> 답변만 모아 복사';
+    }
+    if (crossBtn) {
+      crossBtn.disabled = true;
+      crossBtn.classList.remove('is-running');
+      crossBtn.innerHTML = '<span aria-hidden="true">🤝</span> AI 상호검증';
     }
     return;
   }
@@ -2916,6 +3112,24 @@ function renderCompareCounts(instruction) {
     copyBtn.disabled = stats.answered === 0;
     copyBtn.innerHTML = `<span aria-hidden="true">📋</span> 답변만 모아 복사${stats.answered ? ` <span class="compare-copy-count">${stats.answered}</span>` : ''}`;
   }
+  if (crossBtn) {
+    const plan = crossReviewPlan(instruction);
+    const running = isCrossReviewRunning(instruction.id);
+    crossBtn.disabled = running || !plan.ready;
+    crossBtn.classList.toggle('is-running', running);
+    crossBtn.innerHTML = running
+      ? '<span aria-hidden="true">⏳</span> 검증 중…'
+      : '<span aria-hidden="true">🤝</span> AI 상호검증';
+    if (running) {
+      crossBtn.title = 'AI들이 서로의 답변을 검증하고 있어요';
+    } else if (plan.answered < CROSS_REVIEW_MIN_ANSWERS) {
+      crossBtn.title = `AI 답변이 ${CROSS_REVIEW_MIN_ANSWERS}개 이상 모이면 서로 검증할 수 있어요`;
+    } else if (plan.reviewers.length === 0) {
+      crossBtn.title = '자동 답변 AI(제미나이·그록·오픈라우터) 중 답한 AI가 있어야 해요';
+    } else {
+      crossBtn.title = `${plan.reviewers.map(({ member }) => member.name).join('·')}가 서로의 답변을 검증하고, 피클이 최종 결론을 써요`;
+    }
+  }
 }
 
 function renderCompare() {
@@ -2928,7 +3142,7 @@ function renderCompare() {
 
   const all = sortInstructionsDesc(instructionList());
   if (all.length === 0) {
-    if (progress) progress.textContent = '0/6';
+    if (progress) progress.textContent = '0/8';
     box.replaceChildren();
     renderCompareTabs([], null);
     renderCompareCounts(null);
@@ -2940,7 +3154,7 @@ function renderCompare() {
         { class: 'empty compare-empty' },
         h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '📢'),
         h('strong', {}, '아직 보낸 지시가 없어요'),
-        h('p', {}, '맨 위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 ‘지시 보내기’를 눌러 보세요. 7개 AI의 답변이 여기에 나란히 모여요.'),
+        h('p', {}, '맨 위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 ‘지시 보내기’를 눌러 보세요. 8개 AI의 답변이 여기에 나란히 모여요.'),
         h(
           'div',
           { class: 'empty-actions' },
@@ -4232,6 +4446,18 @@ function bindEvents() {
     renderCompare();
   });
   on('#copyAnswersBtn', 'click', copyAllAnswers);
+  on('#crossVerifyBtn', 'click', () => {
+    const instruction = state.selectedInstructionId ? getInstructionById(state.selectedInstructionId) : null;
+    if (!instruction) {
+      showToast('먼저 비교할 지시를 하나 골라 주세요.', 'error');
+      return;
+    }
+    runCrossVerification(instruction.id).catch((error) => {
+      showToast(`상호검증 실패 · ${error && error.message ? error.message : '알 수 없는 오류'}`, 'error');
+      state.crossReview = null;
+      renderCompare();
+    });
+  });
 
   const promptChips = $('#promptChips');
   if (promptChips) {
@@ -4296,7 +4522,7 @@ function bindEvents() {
     const active = getActiveRoster();
     const autoMembers = active.filter((member) => member.auto);
     if (autoMembers.length === 0) {
-      showToast('자동 답변 AI가 없어요. 멤버 관리에서 피클·제미나이·그록을 켜 주세요.', 'error');
+      showToast('자동 답변 AI가 없어요. 멤버 관리에서 피클·제미나이·그록·오픈라우터를 켜 주세요.', 'error');
       return;
     }
     for (const member of active) state.targets[member.id] = Boolean(member.auto);

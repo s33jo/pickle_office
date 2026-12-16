@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261217d">
+  <link rel="stylesheet" href="styles.css?v=20261217e">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -60,7 +60,7 @@
         <span class="brand-text">
           <span class="brand-over">Private Salon · Skyline</span>
           <span class="brand-title">합동 비서실</span>
-          <span class="brand-sub">Pickle Joint Office · 7 AI Concierge</span>
+          <span class="brand-sub">Pickle Joint Office · 8 AI Concierge</span>
         </span>
       </a>
 
@@ -161,7 +161,7 @@
               <input type="checkbox" id="selectAllTargets" checked>
               <span>전체 선택</span>
             </label>
-            <button type="button" class="target-auto-btn" id="selectAutoTargetsBtn" title="자동 답변 AI(피클·제미나이·그록)만 골라요">⚡ 자동 AI만</button>
+            <button type="button" class="target-auto-btn" id="selectAutoTargetsBtn" title="자동 답변 AI(피클·제미나이·그록·오픈라우터)만 골라요">⚡ 자동 AI만</button>
           </div>
         </div>
 
@@ -200,12 +200,13 @@
           </div>
         </div>
         <div class="compare-tools">
-          <span class="count-pill" id="compareProgress" title="답변 완료 / 대상 AI 수">0/6</span>
+          <span class="count-pill" id="compareProgress" title="답변 완료 / 대상 AI 수">0/8</span>
           <div class="segmented segmented-sm compare-filter" id="compareFilter" role="tablist" aria-label="답변 보기 필터">
             <button class="seg-btn" type="button" role="tab" data-compare-filter="all" aria-selected="true">전체 비교<span class="seg-count" id="compareAllCount">0</span></button>
             <button class="seg-btn" type="button" role="tab" data-compare-filter="answered" aria-selected="false">답변 있는 AI만<span class="seg-count" id="compareAnsweredCount">0</span></button>
           </div>
           <button class="btn btn-ghost btn-sm compare-copy-btn" id="copyAnswersBtn" type="button" title="이 지시에 도착한 답변만 이름과 함께 모아 복사해요" disabled><span aria-hidden="true">📋</span> 답변만 모아 복사</button>
+          <button class="btn compare-cross-btn" id="crossVerifyBtn" type="button" title="AI들이 서로의 답변을 검증하고, 피클이 최종 결론 하나로 정리해요" disabled><span aria-hidden="true">🤝</span> AI 상호검증</button>
           <button class="btn btn-ghost btn-sm compare-large-btn" id="compareLargeBtn" type="button" aria-pressed="false" title="답변 글자를 더 크게 보기"><span aria-hidden="true">🔍</span> 크게 보기</button>
         </div>
       </div>
@@ -543,7 +544,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261217d"></script>
-  <script type="module" src="app.js?v=20261217d"></script>
+  <script type="module" src="scene.js?v=20261217e"></script>
+  <script type="module" src="app.js?v=20261217e"></script>
 </body>
 </html>
