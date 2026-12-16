@@ -39,37 +39,44 @@ async function callGroq(env, prompt, model) {
   });
 }
 
-async function discoverGroqModel(env) {
+async function discoverGroqModels(env) {
   const res = await fetch("https://api.groq.com/openai/v1/models", {
     headers: { Authorization: `Bearer ${env.GROQ_API_KEY}` },
   });
-  if (!res.ok) return null;
+  if (!res.ok) return [];
   const data = await res.json().catch(() => null);
   const list = Array.isArray(data && data.data) ? data.data : [];
-  const skip = /whisper|orpheus|safeguard|guard|tts|embed|vision/i;
-  const found = list.find((m) => m && typeof m.id === "string" && !skip.test(m.id));
-  return found ? found.id : null;
+  const skip = /whisper|orpheus|safeguard|guard|tts|embed|vision|prompt-guard/i;
+  return list
+    .filter((m) => m && typeof m.id === "string" && !skip.test(m.id))
+    .map((m) => m.id);
 }
 
 async function answerWithGroq(env, prompt) {
   let res = null;
   let data = null;
+  const tried = [];
   for (const model of GROQ_MODELS) {
+    tried.push(model);
     res = await callGroq(env, prompt, model);
     data = await res.json().catch(() => null);
     if (res.ok || (res.status !== 404 && res.status !== 429 && res.status !== 400)) break;
   }
   if (res && !res.ok && (res.status === 404 || res.status === 400)) {
-    const discovered = await discoverGroqModel(env);
-    if (discovered) {
-      res = await callGroq(env, prompt, discovered);
+    const discovered = await discoverGroqModels(env);
+    for (const model of discovered) {
+      if (tried.includes(model)) continue;
+      tried.push(model);
+      res = await callGroq(env, prompt, model);
       data = await res.json().catch(() => null);
+      if (res.ok) break;
+      if (tried.length >= 10) break;
     }
   }
   if (!res.ok) {
     const message =
       (data && data.error && (data.error.message || data.error.code)) || `Groq HTTP ${res.status}`;
-    return { error: message, status: res.status };
+    return { error: `${message} (tried: ${tried.join(", ")})`, status: res.status };
   }
   const answer =
     (data &&
