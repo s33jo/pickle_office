@@ -3180,6 +3180,7 @@ function bindCanvasEvents() {
 }
 
 function onResize() {
+  syncStageTopOffset();
   if (!stage || !renderer) return;
   const w = Math.max(1, stage.clientWidth);
   const h = Math.max(1, stage.clientHeight);
@@ -3208,6 +3209,15 @@ function onResize() {
     const pose = getPose(currentView);
     applyPoseInstant(pose);
   }
+}
+
+/* 상단바는 히어로 위에 겹쳐 있으므로, 그 높이만큼 3D 안내·시간 pill을 아래로 내린다 */
+function syncStageTopOffset() {
+  if (!stage) return;
+  const bar = document.getElementById('topbar');
+  const height = bar ? Math.round(bar.getBoundingClientRect().height || 0) : 0;
+  const offset = Math.max(72, height + 10);
+  stage.style.setProperty('--stage-top-offset', `${offset}px`);
 }
 
 function bindWindowEvents() {
@@ -3330,6 +3340,7 @@ function boot() {
   bindWindowEvents();
   bindTimeModePills();
   setTimeMode(loadTimeModePreference(), { instant: true, persist: false });
+  syncStageTopOffset();
   timePalette.lastCheck = 0;
   viewportW = initW;
   viewportH = initH;

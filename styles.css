@@ -3408,7 +3408,7 @@ body {
 
 .scene-hint {
   position: absolute;
-  top: 86px;
+  top: calc(var(--stage-top-offset, 84px) + 6px);
   left: clamp(12px, 2.4vw, 26px);
   z-index: 4;
   display: flex;
@@ -6450,7 +6450,7 @@ html {
 /* --- 3D 모서리의 시간대 미리보기 pill ------------------------------------ */
 .scene-time {
   position: absolute;
-  top: 84px;
+  top: var(--stage-top-offset, 84px);
   right: 14px;
   z-index: 5;
   display: flex;
@@ -6756,7 +6756,7 @@ html {
 
 @media (max-width: 430px) {
   .scene-time {
-    top: 76px;
+    top: var(--stage-top-offset, 84px);
     right: 10px;
     padding: 3px 4px;
     gap: 1px;
