@@ -1499,9 +1499,9 @@ function getPose(view) {
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 4.75, 13.6),
-      target: new THREE.Vector3(0, 1.55, -0.7),
-      fov: 54,
+      pos: new THREE.Vector3(0, 5.2, 16.2),
+      target: new THREE.Vector3(0, 1.5, -0.6),
+      fov: 52,
     };
   }
   const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
@@ -1946,8 +1946,21 @@ function boot() {
         viewport: [viewportW, viewportH],
         stage: stage ? [stage.clientWidth, stage.clientHeight] : null,
         aspect: camera ? camera.aspect : null,
+        camera: camera ? [camera.position.x, camera.position.y, camera.position.z, camera.fov] : null,
         slots: Array.from(desks.values()).map((d) => [d.id, d.x, d.z]),
       };
+    },
+    testPose(position, target, fov) {
+      if (!camera || !controls) return null;
+      camera.position.set(position[0], position[1], position[2]);
+      controls.target.set(target[0], target[1], target[2]);
+      if (typeof fov === 'number') {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      camera.lookAt(controls.target);
+      controls.update();
+      return [camera.position.toArray(), controls.target.toArray(), camera.fov];
     },
   };
 
