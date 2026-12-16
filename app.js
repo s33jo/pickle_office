@@ -20,10 +20,22 @@ const MAX_MEMBERS = 12;
 const LS = {
   profile: 'pickle-office:profile:v1',
   firebaseConfig: 'pickle-office:firebase-config:v1',
+  firebaseLocalOnly: 'pickle-office:firebase-local-only:v1',
   clientId: 'pickle-office:client-id:v1',
   lastRoom: 'pickle-office:last-room:v1',
   demoPrefix: 'pickle-office:demo:v1:',
 };
+
+/* --------------------------------------------------------------------------
+   기본 실시간 DB (합동 비서실 공용 Firebase Realtime Database)
+   - 사용자가 DB 설정을 따로 넣지 않아도 페이지를 열자마자 실시간 모드로 연결된다.
+   - DB 설정 모달에서 다른 주소를 저장하거나 '로컬 데모로 되돌리기'를 고르면
+     그 선택이 우선한다. (LOCAL_ONLY 플래그가 있으면 기본 DB도 쓰지 않는다)
+   -------------------------------------------------------------------------- */
+const DEFAULT_FIREBASE_CONFIG = {
+  databaseURL: 'https://pickle-office-85755-default-rtdb.firebaseio.com',
+};
+const LOCAL_ONLY_FLAG = '1';
 
 /* --------------------------------------------------------------------------
    AI 멤버 정의 (기본 6개 + 방에서 추가하는 커스텀 멤버)
@@ -344,16 +356,32 @@ function cleanFirebaseConfig(input) {
   return config;
 }
 
+function hasSavedFirebaseConfig() {
+  return Boolean(storage.get(LS.firebaseConfig));
+}
+
+function isLocalOnlyChosen() {
+  return storage.get(LS.firebaseLocalOnly) === LOCAL_ONLY_FLAG;
+}
+
+/**
+ * 사용자가 저장한 설정 → (없으면) 기본 DB 순으로 고른다.
+ * '로컬 데모로 되돌리기'를 누른 브라우저에서는 기본 DB로도 연결하지 않는다.
+ */
 function loadFirebaseConfig() {
   const raw = storage.get(LS.firebaseConfig);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.databaseURL !== 'string' || !parsed.databaseURL.trim()) return null;
-    return cleanFirebaseConfig(parsed);
-  } catch {
-    return null;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.databaseURL === 'string' && parsed.databaseURL.trim()) {
+        return cleanFirebaseConfig(parsed);
+      }
+    } catch {
+      /* 저장값이 깨졌으면 아래 기본 설정 판단으로 넘어간다 */
+    }
   }
+  if (isLocalOnlyChosen()) return null;
+  return cleanFirebaseConfig(DEFAULT_FIREBASE_CONFIG);
 }
 
 function relaxedJsonToJson(text) {
@@ -449,6 +477,7 @@ const state = {
   backend: null,
   mode: 'demo',
   firebaseConfig: null,
+  firebaseIsDefault: false,
   firebaseInitError: null,
   backendFailure: null,
   connected: false,
@@ -970,6 +999,7 @@ function renderBanner() {
           '로컬 데모로 유지',
           'btn-ghost',
           () => {
+            storage.set(LS.firebaseLocalOnly, LOCAL_ONLY_FLAG);
             storage.remove(LS.firebaseConfig);
             window.location.reload();
           },
@@ -2702,7 +2732,7 @@ function openDbDialog() {
 
   if (config && config.databaseURL) {
     summary.replaceChildren(
-      h('strong', {}, '현재 상태: Firebase 실시간 모드'),
+      h('strong', {}, state.firebaseIsDefault ? '현재 상태: Firebase 실시간 모드 (합동 비서실 기본 DB)' : '현재 상태: Firebase 실시간 모드'),
       h('br'),
       '연결 주소: ',
       h('span', { class: 'db-url' }, config.databaseURL),
@@ -2710,6 +2740,13 @@ function openDbDialog() {
       h('br'),
       '방 코드: ',
       h('strong', {}, state.room),
+      state.firebaseIsDefault
+        ? h(
+            'p',
+            { class: 'hint' },
+            '설정을 넣지 않아도 기본 DB에 자동으로 연결돼요. 다른 DB 주소를 저장하면 그 주소가 우선하고, ‘로컬 데모로 되돌리기’를 누르면 이 브라우저에서는 다시 연결하지 않아요.',
+          )
+        : null,
     );
   } else {
     summary.replaceChildren(
@@ -2719,6 +2756,28 @@ function openDbDialog() {
       h('br'),
       '방 코드: ',
       h('strong', {}, state.room),
+      isLocalOnlyChosen()
+        ? h(
+            'p',
+            { class: 'hint reload-default' },
+            '이 브라우저는 ‘로컬 데모로 되돌리기’를 선택한 상태예요. ',
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn btn-ghost btn-xs',
+                on: {
+                  click: () => {
+                    storage.remove(LS.firebaseLocalOnly);
+                    storage.remove(LS.firebaseConfig);
+                    window.location.reload();
+                  },
+                },
+              },
+              '기본 DB로 다시 연결',
+            ),
+          )
+        : null,
     );
   }
 
@@ -2768,6 +2827,7 @@ async function handleDbSubmit(event) {
   }
 
   storage.set(LS.firebaseConfig, JSON.stringify(config));
+  storage.remove(LS.firebaseLocalOnly);
   setBusy(submitBtn, false);
   $('#dbDialog').close();
   showToast('Firebase 실시간 DB에 연결했어요. 페이지를 새로고침할게요.');
@@ -2779,6 +2839,7 @@ function handleDisconnectDb() {
     '로컬 데모 모드로 되돌릴까요? 이 브라우저에 저장된 Firebase 설정만 지워지고, Firebase에 있는 데이터는 그대로 남아요.',
   );
   if (!ok) return;
+  storage.set(LS.firebaseLocalOnly, LOCAL_ONLY_FLAG);
   storage.remove(LS.firebaseConfig);
   window.location.reload();
 }
@@ -2954,6 +3015,7 @@ async function init() {
   state.clientId = getOrCreateClientId();
   state.profile = loadProfile();
   state.firebaseConfig = loadFirebaseConfig();
+  state.firebaseIsDefault = Boolean(state.firebaseConfig) && !hasSavedFirebaseConfig();
 
   const roomLabel = $('#roomCodeLabel');
   if (roomLabel) roomLabel.textContent = state.room;

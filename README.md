@@ -6,8 +6,8 @@
 
 - 배포 주소: <https://s33jo.github.io/pickle_office/>
 - 저장소: <https://github.com/s33jo/pickle_office>
-- 실시간 DB를 연결하지 않아도 **로컬 데모 모드**(이 브라우저의 `localStorage`)로 바로 체험할 수 있어요.
-- Firebase Realtime Database의 `databaseURL`(또는 `firebaseConfig`)만 페이지 안에서 붙여넣으면 **같은 방 코드를 쓰는 피클끼리 실시간 동기화**로 바로 전환돼요.
+- 페이지를 열면 **합동 비서실 기본 실시간 DB**(`https://pickle-office-85755-default-rtdb.firebaseio.com`)에 자동으로 연결돼요. 따로 설정할 것이 없어요.
+- 다른 DB를 쓰고 싶거나 이 브라우저만의 데모로 쓰고 싶으면 **⚙️ DB 설정**에서 주소를 바꾸거나 **로컬 데모로 되돌리기**를 눌러요. (그 선택이 기본 DB보다 우선해요.)
 
 ---
 
@@ -97,7 +97,11 @@ gh api --method POST repos/s33jo/pickle_office/pages \
 
 ---
 
-## 3. Firebase Realtime Database 무료 설정 (실시간 동기화)
+## 3. Firebase Realtime Database (기본 연결 · 직접 만들기)
+
+**이 페이지는 이미 합동 비서실 기본 DB(`https://pickle-office-85755-default-rtdb.firebaseio.com`)에 자동으로 연결돼요.** 아래 3-1~3-5는 다른 Firebase 프로젝트를 직접 만들어 쓰고 싶을 때만 필요한 절차예요.
+
+기본 DB 대신 다른 DB를 쓰려면: **⚙️ DB 설정** → 주소 입력 → **연결하고 저장**. 저장한 주소는 그 브라우저의 `localStorage`에 남고, 기본 DB보다 우선해요. 반대로 기본 DB 연결을 끄려면 같은 모달의 **로컬 데모로 되돌리기**를 눌러요. (다시 연결하려면 DB 설정 모달의 **기본 DB로 다시 연결** 버튼을 눌러요.)
 
 Firebase 프로젝트는 무료 **Spark(스파크) 플랜**만으로 충분해요. (2026년 기준 무료 범위: Realtime Database 동시 연결 100개, 저장 1GB, 다운로드 10GB/월 — 소규모 피클 팀에는 넉넉해요.)
 
@@ -135,7 +139,7 @@ Firebase 프로젝트는 무료 **Spark(스파크) 플랜**만으로 충분해�
 
 ### 3-4. 보안 규칙 (Rules) 설정 — 꼭 확인하세요
 
-Realtime Database의 **Rules** 탭에서 아래 규칙을 붙여넣고 **게시(Publish)**를 눌러요.
+Realtime Database의 **Rules** 탭에서 아래 규칙을 붙여넣고 **게시(Publish)**를 눌러요. (기본 DB `pickle-office-85755`도 이 규칙으로 맞춰져 있어야 페이지가 읽고 쓸 수 있어요.)
 
 ```json
 {
@@ -166,7 +170,7 @@ Realtime Database의 **Rules** 탭에서 아래 규칙을 붙여넣고 **게시(
 5. 이제 다른 사람이 **같은 방 코드**의 페이지를 열고 각자 프로필을 설정하면:
    - 참여 피클 현황(이름·상태·최근 활동)이 실시간으로 나타나고,
    - 통합 지시·각 AI의 상태와 답변·멤버 관리 설정·메모가 실시간으로 동기화돼요.
-6. 설정은 **그 브라우저의 `localStorage`에만** 저장돼요. 소스 코드에는 아무것도 들어가지 않아요. 연결을 해제하려면 같은 모달의 **로컬 데모로 되돌리기**를 누르면 돼요. (Firebase에 저장된 데이터는 그대로 남아요.)
+6. 설정은 **그 브라우저의 `localStorage`에만** 저장되고 기본 DB 설정보다 우선해요. 연결을 해제하려면 같은 모달의 **로컬 데모로 되돌리기**를 누르면 돼요. (Firebase에 저장된 데이터는 그대로 남아요.)
 
 > 💡 Firebase 설정은 각자 브라우저에서 한 번만 넣으면 돼요. 팀원에게 설정값을 공유할 때는 비공개 채널을 이용하고, 가능하면 위 3-4의 규칙을 먼저 적용해 두세요.
 
@@ -208,7 +212,8 @@ rooms/
 
 ## 5. 보안·개인정보 메모
 
-- 소스 코드에는 API 키·개인정보·DB 주소가 **하드코딩되어 있지 않아요.** Firebase 설정은 사용자가 브라우저에서 입력해 그 브라우저의 `localStorage`에만 저장돼요.
+- 소스 코드에는 합동 비서실 기본 DB 주소(`databaseURL`)만 들어 있어요. API 키·개인정보는 들어 있지 않고, 사용자가 직접 넣은 설정은 그 브라우저의 `localStorage`에만 저장돼요.
+- 기본 DB는 누구나 읽고 쓸 수 있는 규칙이라 **방 코드가 사실상 공유 열쇠**예요. 민감한 내용은 기본 DB에 남기지 마세요.
 - 공개 GitHub Pages에 올라가는 것은 `index.html`, `styles.css`, `app.js`, `README.md` 뿐이에요. Firebase 설정 파일을 저장소에 커밋하지 마세요.
 - Realtime Database에 입력하는 내용은 해당 방에 접근할 수 있는 사람(규칙에 따라 누구든)에게 보여요. 민감한 정보는 남기지 마세요.
 - 외부 요청은 공식 Firebase JS SDK(CDN: `https://www.gstatic.com/firebasejs/10.14.1/...`)뿐이에요.
