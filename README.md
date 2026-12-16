@@ -60,7 +60,7 @@
   - `GET` → `{ ok, geminiConfigured, groqConfigured, openrouterConfigured, providers }`
   - `POST { "prompt": "...", "provider": "gemini" | "groq" | "openrouter" }` → `{ ok, answer }`
   - 그록은 계정에서 실제로 쓸 수 있는 모델을 자동으로 골라요(`openai/gpt-oss-120b` · `qwen` · `llama-3.3-70b-versatile` 순서로 시도 → 다 안 되면 `/v1/models`에서 사용 가능한 채팅 모델을 찾아 씀). 무료 한도(429)·모델 없음(404)·종료된 모델(400)이면 다음 모델로 자동 재시도해요.
-  - **오픈라우터는 `:free` 모델만** 씁니다. 화이트리스트(`meta-llama/llama-3.3-70b-instruct:free` · `qwen/qwen3-235b-a22b:free` · `google/gemma-3-27b-it:free` · `deepseek/deepseek-r1-0528:free`)를 순서대로 시도하고, 다 안 되면 `/api/v1/models`에서 **id가 `:free`로 끝나고 입력·출력 가격이 0인 모델**만 골라 다시 시도해요. 호출 직전에 모델 id를 한 번 더 검사해 **유료 모델은 어떤 경우에도 호출하지 않아요(과금 0원).**
+  - **오픈라우터는 `:free` 모델만** 씁니다. 화이트리스트(`z-ai/glm-5.3:free` · `google/gemma-4-31b-it:free` · `nvidia/nemotron-3-ultra-550b-a55b:free` · `google/gemma-4-26b-a4b-it:free`)를 순서대로 시도하고, 다 안 되면 `/api/v1/models`에서 **id가 `:free`로 끝나고 입력·출력 가격이 0인 모델**만 골라 다시 시도해요. 호출 직전에 모델 id를 한 번 더 검사해 **유료 모델은 어떤 경우에도 호출하지 않아요(과금 0원).**
 - 키는 Cloudflare **Settings → Variables and Secrets**의 `GEMINI_API_KEY` · `GROQ_API_KEY` · `OPENROUTER_API_KEY`에만 있어요. 소스 코드·저장소에는 키가 들어가지 않아요.
 
 ---

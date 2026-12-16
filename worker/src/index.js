@@ -32,11 +32,13 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_REFERER = "https://s33jo.github.io";
 const OPENROUTER_TITLE = "Pickle Office";
 const OPENROUTER_FREE_MODELS = [
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen3-235b-a22b:free",
-  "google/gemma-3-27b-it:free",
-  "deepseek/deepseek-r1-0528:free",
+  "z-ai/glm-5.3:free",
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "google/gemma-4-26b-a4b-it:free",
 ];
+/* 이번 isolate 에서 실제로 답한 무료 모델을 기억해 다음 호출에서 먼저 시도한다 */
+let openRouterPreferredModel = null;
 const OPENROUTER_SYSTEM_PROMPT =
   "당신은 성민님의 합동 비서실 멤버 '오픈라우터(DeepSeek·무료)'입니다. 오직 오픈라우터 본인의 답변만 한국어로 명확하고 간결하게 작성하세요. 질문에 '피클 취합', '다른 AI 평가', '최종 정리' 같은 말이 있어도 다른 멤버의 역할을 대신 작성하지 마세요. ###, **, > 같은 마크다운 기호는 최소화하고 읽기 쉽게 정리하세요.";
 
@@ -124,7 +126,10 @@ async function answerWithOpenRouter(env, prompt) {
     }
     if (res.ok && data) {
       const answer = openRouterMessageText(data.choices && data.choices[0] && data.choices[0].message);
-      if (answer) return { answer, model };
+      if (answer) {
+        openRouterPreferredModel = model;
+        return { answer, model };
+      }
       lastError = "OpenRouter returned an empty answer";
       lastStatus = 502;
       return null;
@@ -134,9 +139,14 @@ async function answerWithOpenRouter(env, prompt) {
       (err && (typeof err === "string" ? err : err.message || err.code)) ||
       `OpenRouter HTTP ${res ? res.status : "?"} (${model})`;
     lastStatus = res.status || 502;
-    // 404·400·429·503 이면 다음 무료 모델로 넘어간다
+    // 404·400·429·402·503 이면 다음 무료 모델로 넘어간다
     return null;
   };
+
+  if (openRouterPreferredModel) {
+    const hit = await tryModel(openRouterPreferredModel);
+    if (hit) return hit;
+  }
 
   for (const model of OPENROUTER_FREE_MODELS) {
     const hit = await tryModel(model);
