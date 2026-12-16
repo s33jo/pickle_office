@@ -20,6 +20,12 @@
   </style>
 </head>
 <body>
-  <div class="phone"><iframe id="frame" src="./?room=dlrjsgh5&mobilepreview=1&v=k" title="모바일 미리보기"></iframe></div>
+  <div class="phone"><iframe id="frame" title="모바일 미리보기"></iframe></div>
+  <script>
+    (function () {
+      var stamp = new URLSearchParams(location.search).get('v') || String(Date.now());
+      document.getElementById('frame').src = './?room=dlrjsgh5&mobilepreview=1&hub=' + encodeURIComponent(stamp);
+    })();
+  </script>
 </body>
 </html>
