@@ -1813,6 +1813,7 @@ function goToAnswer(instructionId, memberId) {
   state.selectedInstructionId = instructionId;
   state.compareFilter = 'all';
   state.compareHighlightId = memberId || null;
+  if (memberId) expandCardIfCollapsed(instructionId, memberId);
   renderCompare();
   renderHistory();
   renderMembers();
@@ -2174,6 +2175,7 @@ function selectMemberFromStrip(memberId) {
   const member = getMemberById(memberId);
   if (!member) return;
   focusCompareOnMember(memberId);
+  if (state.selectedInstructionId) expandCardIfCollapsed(state.selectedInstructionId, memberId);
   focusSceneMember(memberId, { scrollToStage: false });
   renderMembers();
   renderCompare();
@@ -2188,10 +2190,28 @@ window.addEventListener('pickle-office:scene-select', (event) => {
   applySceneSelectionHighlight(id);
   if (!id) return;
   focusCompareOnMember(id);
+  if (detail.scroll === true && state.selectedInstructionId) {
+    expandCardIfCollapsed(state.selectedInstructionId, id);
+  }
   renderMembers();
   renderCompare();
   // 3D 명판을 직접 누른 경우에만 답변 카드로 내려간다 (하단 카메라 필은 3D에 머문다)
   if (detail.scroll === true) scrollToCompareSlot(id);
+});
+
+/* 상단(전체 뷰 옆) AI 이름 pill — 시계 확대 대신 그 AI의 답변 카드로 이동 */
+window.addEventListener('pickle-office:member-pill', (event) => {
+  const detail = event && event.detail ? event.detail : {};
+  const id = detail.id ? String(detail.id) : '';
+  if (!id || !getMemberById(id)) return;
+  state.sceneSelectedMemberId = id;
+  applySceneSelectionHighlight(id);
+  focusCompareOnMember(id);
+  if (state.selectedInstructionId) expandCardIfCollapsed(state.selectedInstructionId, id);
+  renderMembers();
+  renderCompare();
+  renderHistory();
+  scrollToCompareSlot(id);
 });
 
 window.addEventListener('pickle-office:scene-ready', () => {
@@ -2240,11 +2260,13 @@ function relayNow() {
 function relayErrorMessage(status, rawMessage) {
   const detail = typeof rawMessage === 'string' ? rawMessage.trim() : '';
   if (status === 404) return '중계 서버(Worker)가 아직 켜지지 않았어요. Cloudflare에서 Production 스위치를 켜 주세요.';
+  if (status === 429) return '무료 한도가 잠시 찼어요 — 1분쯤 뒤에 다시 눌러 주세요.';
+  if (status === 504) return '무료 모델이 너무 늦게 답해 시간이 초과됐어요. 잠시 후 다시 눌러 주세요.';
   if (status === 502 || status === 503) return detail || '중계 서버가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.';
   if (/GEMINI_API_KEY/i.test(detail)) return '중계 서버에 GEMINI_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
   if (/GROQ_API_KEY/i.test(detail)) return '중계 서버에 GROQ_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
   if (/OPENROUTER_API_KEY/i.test(detail)) return '중계 서버에 OPENROUTER_API_KEY가 아직 없어요. Cloudflare → Settings → Variables and Secrets에 키를 넣어 주세요.';
-  if (/rate limit|too many requests/i.test(detail)) return '무료 사용량 한도에 잠시 닿았어요. 1분쯤 뒤에 다시 시도해 주세요.';
+  if (/rate limit|too many requests|한도/i.test(detail)) return '무료 사용량 한도에 잠시 닿았어요. 1분쯤 뒤에 다시 시도해 주세요.';
   if (detail) return detail;
   return status ? `중계 서버 오류 (HTTP ${status})` : '중계 서버 오류';
 }
@@ -2278,7 +2300,7 @@ async function fetchRelayAnswer(provider, prompt) {
     return data.answer.trim();
   } catch (error) {
     if (error && error.name === 'AbortError') {
-      throw new Error('중계 서버 응답이 너무 늦어요(60초). 잠시 후 다시 시도해 주세요.');
+      throw new Error('무료 모델이 오래 걸려 응답을 기다리지 못했어요(60초). 잠시 후 다시 눌러 주세요.');
     }
     if (error && error.name === 'TypeError') {
       throw new Error('중계 서버에 닿지 못했어요. 인터넷 연결과 Worker 상태를 확인해 주세요.');
@@ -2844,6 +2866,88 @@ function buildAnswerContent(text) {
   return fragment;
 }
 
+/* --------------------------------------------------------------------------
+   답변 카드 접기 / 펼치기
+   - (방, 지시, AI) 단위로 기억해 두어 Firebase 갱신·새로고침에도 접은 상태를 유지한다
+   - 접어도 카드 머리(이름·배지·상태·토글)는 항상 보인다
+   -------------------------------------------------------------------------- */
+const COLLAPSED_CARDS_KEY = 'pickle-office:collapsed-cards:v1';
+const collapsedCards = loadCollapsedCards();
+
+function loadCollapsedCards() {
+  try {
+    const raw = storage.get(COLLAPSED_CARDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((key) => typeof key === 'string').slice(-500) : []);
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function saveCollapsedCards() {
+  try {
+    storage.set(COLLAPSED_CARDS_KEY, JSON.stringify(Array.from(collapsedCards).slice(-500)));
+  } catch (error) {
+    /* 저장 공간이 막혀 있으면 이번 화면에서만 접힘 상태를 유지한다 */
+  }
+}
+
+function collapseCardKey(instructionId, memberId) {
+  return `${state.room}|${instructionId}|${memberId}`;
+}
+
+function isCardCollapsed(instructionId, memberId) {
+  if (!instructionId || !memberId) return false;
+  return collapsedCards.has(collapseCardKey(instructionId, memberId));
+}
+
+function setCardCollapsed(instructionId, memberId, collapsed) {
+  if (!instructionId || !memberId) return;
+  const key = collapseCardKey(instructionId, memberId);
+  if (collapsed) collapsedCards.add(key);
+  else collapsedCards.delete(key);
+  saveCollapsedCards();
+}
+
+function expandCardIfCollapsed(instructionId, memberId) {
+  if (isCardCollapsed(instructionId, memberId)) setCardCollapsed(instructionId, memberId, false);
+}
+
+function collapseToggleLabel(collapsed) {
+  return collapsed ? '펼치기 ▸' : '접기 ▾';
+}
+
+function collapseToggleButton(instruction, member, collapsed) {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'slot-collapse-btn',
+      'aria-expanded': String(!collapsed),
+      'aria-label': `${member.name} 답변 ${collapsed ? '펼치기' : '접기'}`,
+      title: `${member.name} 답변 ${collapsed ? '펼치기' : '접기'}`,
+      dataset: { collapseToggle: member.id },
+      on: {
+        click: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const btn = event.currentTarget;
+          const card = btn.closest('.compare-slot');
+          if (!card) return;
+          const next = !card.classList.contains('is-collapsed');
+          card.classList.toggle('is-collapsed', next);
+          setCardCollapsed(instruction.id, member.id, next);
+          btn.textContent = collapseToggleLabel(next);
+          btn.setAttribute('aria-expanded', String(!next));
+          btn.setAttribute('aria-label', `${member.name} 답변 ${next ? '펼치기' : '접기'}`);
+          btn.title = `${member.name} 답변 ${next ? '펼치기' : '접기'}`;
+        },
+      },
+    },
+    collapseToggleLabel(collapsed),
+  );
+}
+
 function renderCompareSlot(instruction, member) {
   const isTarget = Boolean(instruction.targets && instruction.targets[member.id]);
   const response = getResponse(instruction.id, member.id);
@@ -2874,6 +2978,16 @@ function renderCompareSlot(instruction, member) {
     badgeIcon = '⏳';
   }
 
+  const collapsed = isAnswered && isTarget && isCardCollapsed(instruction.id, member.id);
+  const statusBadge = isTarget
+    ? h(
+        'span',
+        { class: `badge member-status slot-status-badge ${badgeCls}` },
+        h('span', { class: 'cm-status-icon', 'aria-hidden': 'true' }, badgeIcon),
+        badgeLabel,
+      )
+    : h('span', { class: 'badge member-status mstatus-off' }, '대상 아님');
+
   const header = h(
     'header',
     { class: 'slot-head' },
@@ -2889,14 +3003,14 @@ function renderCompareSlot(instruction, member) {
       ),
       h('p', { class: 'slot-role' }, member.role),
     ),
-    isTarget
+    isAnswered && isTarget
       ? h(
-          'span',
-          { class: `badge member-status slot-status-badge ${badgeCls}` },
-          h('span', { class: 'cm-status-icon', 'aria-hidden': 'true' }, badgeIcon),
-          badgeLabel,
+          'div',
+          { class: 'slot-head-actions' },
+          statusBadge,
+          collapseToggleButton(instruction, member, collapsed),
         )
-      : h('span', { class: 'badge member-status mstatus-off' }, '대상 아님'),
+      : statusBadge,
   );
 
   if (!isTarget) {
@@ -2986,7 +3100,7 @@ function renderCompareSlot(instruction, member) {
   return h(
     'article',
     {
-      class: `compare-slot has-answer mstatus-${statusKey}${highlightClass}`,
+      class: `compare-slot has-answer mstatus-${statusKey}${highlightClass}${collapsed ? ' is-collapsed' : ''}`,
       dataset: { memberId: member.id },
       'aria-current': highlighted ? 'true' : undefined,
       style: memberStyle(member),

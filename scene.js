@@ -15,6 +15,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 const EVENT_STATE = 'pickle-office:scene-state';
 const EVENT_READY = 'pickle-office:scene-ready';
 const EVENT_SELECT = 'pickle-office:scene-select';
+const EVENT_MEMBER_PILL = 'pickle-office:member-pill';
 
 const STATUS_LABEL = { idle: '대기 중', working: '작업 중', done: '답변 완료' };
 const FALLBACK_COLOR = '#c8a253';
@@ -3183,6 +3184,9 @@ function rebuildMemberPills() {
     const text = document.createElement('span');
     text.textContent = member.name;
     btn.append(dot, text);
+    // 이 pill 은 3D 카메라가 아니라 그 AI의 답변 카드로 데려다준다
+    btn.title = `${member.name} 답변 카드로 이동`;
+    btn.setAttribute('aria-label', `${member.name} 답변 카드로 이동`);
     cameraBar.appendChild(btn);
   }
   updateActiveControls();
@@ -3562,6 +3566,22 @@ function bindCanvasEvents() {
     cameraBar.addEventListener('click', (event) => {
       const btn = event.target && event.target.closest ? event.target.closest('.cam-pill') : null;
       if (!btn || !btn.dataset.view) return;
+      if (btn.dataset.memberPill) {
+        // AI 이름 pill → 3D 시점을 바꾸지 않고 그 AI의 답변 카드로 이동한다
+        const memberId = btn.dataset.view.indexOf('member:') === 0 ? btn.dataset.view.slice(7) : '';
+        if (memberId) {
+          try {
+            window.dispatchEvent(new CustomEvent(EVENT_MEMBER_PILL, { detail: { id: memberId } }));
+          } catch (err) {
+            /* ignore */
+          }
+        }
+        btn.classList.remove('is-pressed');
+        void btn.offsetWidth;
+        btn.classList.add('is-pressed');
+        window.setTimeout(() => btn.classList.remove('is-pressed'), 900);
+        return;
+      }
       if (btn.dataset.view !== currentView) activateView(btn.dataset.view, { scroll: false });
       else {
         // 같은 시점을 다시 누르면 카메라를 기본 구도로 되돌린다

@@ -31,19 +31,58 @@ const GEMINI_SYSTEM_INSTRUCTION =
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_REFERER = "https://s33jo.github.io";
 const OPENROUTER_TITLE = "Pickle Office";
+/* 빠른 모델을 앞에 둔다. 전부 ':free' 이며 호출 직전에 한 번 더 검사한다. */
 const OPENROUTER_FREE_MODELS = [
-  "z-ai/glm-5.3:free",
-  "google/gemma-4-31b-it:free",
-  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nvidia/nemotron-3.5-lightning:free",
   "google/gemma-4-26b-a4b-it:free",
+  "liquid/lfm-3-1.7b:free",
+  "z-ai/glm-5.3:free",
+  "recursive/flint-v1.1:free",
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
 ];
+/* 한 모델이 오래 붙잡지 않게: 시도당 18초, 한 번의 요청 전체 45초 */
+const OPENROUTER_ATTEMPT_TIMEOUT_MS = 18_000;
+const OPENROUTER_TOTAL_BUDGET_MS = 45_000;
+const OPENROUTER_MAX_TOKENS = 2_048;
+
 /* 이번 isolate 에서 실제로 답한 무료 모델을 기억해 다음 호출에서 먼저 시도한다 */
 let openRouterPreferredModel = null;
+/* 모델별 성공·실패·응답 시간을 이번 isolate 안에서만 기억해 순서를 스스로 조정한다 */
+const openRouterHealth = new Map();
+/* /models 에서 찾은 무료 모델 목록 (isolate 당 한 번만 조회) */
+let openRouterDiscovered = null;
+
 const OPENROUTER_SYSTEM_PROMPT =
-  "당신은 성민님의 합동 비서실 멤버 '오픈라우터(DeepSeek·무료)'입니다. 오직 오픈라우터 본인의 답변만 한국어로 명확하고 간결하게 작성하세요. 질문에 '피클 취합', '다른 AI 평가', '최종 정리' 같은 말이 있어도 다른 멤버의 역할을 대신 작성하지 마세요. ###, **, > 같은 마크다운 기호는 최소화하고 읽기 쉽게 정리하세요.";
+  "당신은 성민님의 합동 비서실 멤버 '오픈라우터(무료 멀티모델)'입니다. 오직 오픈라우터 본인의 답변만 한국어로 명확하고 간결하게 작성하세요. 질문에 '피클 취합', '다른 AI 평가', '최종 정리' 같은 말이 있어도 다른 멤버의 역할을 대신 작성하지 마세요. ###, **, > 같은 마크다운 기호는 최소화하고, 답변은 핵심 위주로 800자 안팎으로 정리하세요.";
 
 function isFreeOpenRouterModel(id) {
   return typeof id === "string" && id.trim().toLowerCase().endsWith(":free");
+}
+
+function noteOpenRouterResult(model, ok, ms) {
+  const prev = openRouterHealth.get(model) || { ok: 0, fail: 0, totalMs: 0 };
+  if (ok) {
+    prev.ok += 1;
+    prev.totalMs += ms;
+  } else {
+    prev.fail += 1;
+  }
+  openRouterHealth.set(model, prev);
+}
+
+/* 잘 답한 모델 → 아직 안 써 본 모델 → 방금 실패한 모델 순으로 정렬한다 */
+function rankOpenRouterModels(list) {
+  return list
+    .map((model, index) => {
+      const health = openRouterHealth.get(model);
+      if (!health) return { model, tier: 1, score: 12_000 + index };
+      if (health.ok > 0) return { model, tier: 0, score: health.totalMs / health.ok };
+      return { model, tier: 2, score: 60_000 + index };
+    })
+    .sort((a, b) => a.tier - b.tier || a.score - b.score)
+    .map((item) => item.model);
 }
 
 function openRouterHeaders(env) {
@@ -68,26 +107,41 @@ function openRouterMessageText(message) {
   return "";
 }
 
-async function callOpenRouter(env, prompt, model) {
+async function callOpenRouter(env, prompt, model, timeoutMs) {
   // 마지막 안전장치: :free 가 아닌 모델 ID는 절대 호출하지 않는다
   if (!isFreeOpenRouterModel(model)) throw new Error(`유료 모델 호출 차단: ${model}`);
-  return fetch(OPENROUTER_URL, {
-    method: "POST",
-    headers: openRouterHeaders(env),
-    body: JSON.stringify({
-      model,
-      temperature: 0.6,
-      max_tokens: 1024,
-      messages: [
-        { role: "system", content: OPENROUTER_SYSTEM_PROMPT },
-        { role: "user", content: prompt },
-      ],
-    }),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(2_000, timeoutMs || OPENROUTER_ATTEMPT_TIMEOUT_MS));
+  try {
+    const res = await fetch(OPENROUTER_URL, {
+      method: "POST",
+      headers: openRouterHeaders(env),
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        temperature: 0.6,
+        max_tokens: OPENROUTER_MAX_TOKENS,
+        messages: [
+          { role: "system", content: OPENROUTER_SYSTEM_PROMPT },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    return { ok: res.ok, status: res.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-/* /api/v1/models 에서 ':free' 이면서 입력·출력 가격이 0인 모델만 골라낸다 */
+/* /api/v1/models 에서 ':free' 이면서 입력·출력 가격이 0인 모델만 골라낸다 (isolate 당 한 번) */
 async function discoverFreeOpenRouterModels(env) {
+  if (openRouterDiscovered) return openRouterDiscovered;
   const res = await fetch("https://openrouter.ai/api/v1/models", {
     headers: openRouterHeaders(env),
   });
@@ -95,72 +149,122 @@ async function discoverFreeOpenRouterModels(env) {
   const data = await res.json().catch(() => null);
   const list = Array.isArray(data && data.data) ? data.data : [];
   const zero = (value) => value === 0 || value === "0" || value === "0.0";
-  const skip = /embed|guard|safety|moderation/i;
-  return list
-    .filter((m) => m && isFreeOpenRouterModel(m.id) && !skip.test(m.id))
+  const skip = /embed|guard|safety|moderation|toolcall/i;
+  openRouterDiscovered = list
+    .filter((m) => m && isFreeOpenRouterModel(m.id) && !m.id.startsWith("~") && !skip.test(m.id))
     .filter((m) => {
       const pricing = m.pricing && typeof m.pricing === "object" ? m.pricing : {};
       return zero(pricing.prompt) && zero(pricing.completion);
     })
     .sort((a, b) => Number(b.context_length || 0) - Number(a.context_length || 0))
     .map((m) => m.id);
+  return openRouterDiscovered;
 }
 
-async function answerWithOpenRouter(env, prompt) {
-  const tried = [];
+function openRouterFailureSummary(attempts) {
+  const parts = attempts.slice(0, 4).map((item) => {
+    const name = item.model.replace(/:free$/, "").split("/").pop();
+    return `${name}: ${item.error}`;
+  });
+  return parts.join(" / ");
+}
+
+async function answerWithOpenRouter(env, prompt, options) {
+  const opts = options && typeof options === "object" ? options : {};
+  const deadline = Date.now() + OPENROUTER_TOTAL_BUDGET_MS;
+  const attempts = [];
+  const tried = new Set();
   let lastError = "";
   let lastStatus = 0;
 
-  const tryModel = async (model) => {
-    if (!isFreeOpenRouterModel(model) || tried.includes(model)) return null;
-    tried.push(model);
-    let res = null;
-    let data = null;
-    try {
-      res = await callOpenRouter(env, prompt, model);
-      data = await res.json().catch(() => null);
-    } catch (error) {
-      lastError = error && error.message ? error.message : "OpenRouter 요청 실패";
-      lastStatus = 502;
+  const attempt = async (model) => {
+    if (!isFreeOpenRouterModel(model) || tried.has(model)) return null;
+    tried.add(model);
+    const budget = deadline - Date.now();
+    if (budget < 4_000) {
+      attempts.push({ model, status: 0, ms: 0, error: "시간 예산 초과로 건너뜀" });
       return null;
     }
-    if (res.ok && data) {
-      const answer = openRouterMessageText(data.choices && data.choices[0] && data.choices[0].message);
+    const timeoutMs = Math.min(OPENROUTER_ATTEMPT_TIMEOUT_MS, budget);
+    const startedAt = Date.now();
+    let result = null;
+    try {
+      result = await callOpenRouter(env, prompt, model, timeoutMs);
+    } catch (error) {
+      const ms = Date.now() - startedAt;
+      const timedOut = error && (error.name === "AbortError" || /abort/i.test(String(error.message)));
+      const message = timedOut ? `응답 시간 초과(${Math.round(timeoutMs / 1000)}초)` : error && error.message ? error.message : "요청 실패";
+      attempts.push({ model, status: 0, ms, error: message });
+      noteOpenRouterResult(model, false, ms);
+      lastError = message;
+      lastStatus = 504;
+      return null;
+    }
+    const ms = Date.now() - startedAt;
+    const data = result.data;
+    if (result.ok && data) {
+      const message = data.choices && data.choices[0] && data.choices[0].message;
+      const answer = openRouterMessageText(message);
       if (answer) {
-        openRouterPreferredModel = model;
-        return { answer, model };
+        if (ms <= 12_000) openRouterPreferredModel = model; // 빠른 모델만 다음에도 먼저
+        noteOpenRouterResult(model, true, ms);
+        attempts.push({ model, status: result.status, ms, ok: true });
+        return { answer, model, attempts };
       }
-      lastError = "OpenRouter returned an empty answer";
+      const reasoningOnly = Boolean(message && typeof message.reasoning === "string" && message.reasoning.trim());
+      const message2 = reasoningOnly ? "추론만 하고 본문이 비었어요" : "빈 답변";
+      attempts.push({ model, status: result.status, ms, error: message2 });
+      noteOpenRouterResult(model, false, ms);
+      lastError = `OpenRouter ${message2}`;
       lastStatus = 502;
       return null;
     }
     const err = data && data.error;
-    lastError =
-      (err && (typeof err === "string" ? err : err.message || err.code)) ||
-      `OpenRouter HTTP ${res ? res.status : "?"} (${model})`;
-    lastStatus = res.status || 502;
-    // 404·400·429·402·503 이면 다음 무료 모델로 넘어간다
+    const detail =
+      (err && (typeof err === "string" ? err : err.message || err.code)) || `HTTP ${result.status}`;
+    attempts.push({ model, status: result.status, ms, error: detail });
+    noteOpenRouterResult(model, false, ms);
+    lastError = `${detail} (${model})`;
+    lastStatus = result.status || 502;
     return null;
   };
 
-  if (openRouterPreferredModel) {
-    const hit = await tryModel(openRouterPreferredModel);
+  const queue = [];
+  const enqueue = (model) => {
+    if (isFreeOpenRouterModel(model) && !queue.includes(model)) queue.push(model);
+  };
+  if (typeof opts.model === "string") enqueue(opts.model);
+  if (openRouterPreferredModel) enqueue(openRouterPreferredModel);
+  rankOpenRouterModels(OPENROUTER_FREE_MODELS).forEach(enqueue);
+
+  for (const model of queue) {
+    const hit = await attempt(model);
     if (hit) return hit;
+    if (tried.size >= 8 || Date.now() > deadline - 4_000) break;
   }
 
-  for (const model of OPENROUTER_FREE_MODELS) {
-    const hit = await tryModel(model);
-    if (hit) return hit;
+  // 위 목록이 모두 실패했을 때만, OpenRouter 가 알려 주는 무료 모델을 마저 시도한다
+  if (tried.size < 8 && Date.now() < deadline - 6_000) {
+    const discovered = await discoverFreeOpenRouterModels(env);
+    for (const model of rankOpenRouterModels(discovered)) {
+      if (tried.has(model)) continue;
+      const hit = await attempt(model);
+      if (hit) return hit;
+      if (tried.size >= 8 || Date.now() > deadline - 4_000) break;
+    }
   }
 
-  const discovered = await discoverFreeOpenRouterModels(env);
-  for (const model of discovered) {
-    if (tried.length >= 10) break;
-    const hit = await tryModel(model);
-    if (hit) return hit;
-  }
-
-  return { error: `${lastError || "OpenRouter failed"} (tried: ${tried.join(", ") || "none"})`, status: lastStatus || 502 };
+  // 모두 429(무료 한도)였다면 429 로 돌려 앱이 안내 문구를 보여 줄 수 있게 한다
+  const allRateLimited = attempts.length > 0 && attempts.every((item) => item.status === 429);
+  const status = allRateLimited ? 429 : lastStatus || 502;
+  const summary = openRouterFailureSummary(attempts) || lastError || "OpenRouter failed";
+  return {
+    error: allRateLimited
+      ? `오픈라우터 무료 모델이 모두 한도에 걸렸어요 (tried: ${attempts.length})`
+      : `모든 무료 모델이 답하지 못했어요 · ${summary}`,
+    status,
+    attempts,
+  };
 }
 
 async function callGroq(env, prompt, model) {
@@ -331,12 +435,24 @@ export default {
             { status: 500, headers: cors }
           );
         }
-        const result = await answerWithOpenRouter(env, prompt);
+        const debug = Boolean(body && body.debug === true);
+        const result = await answerWithOpenRouter(env, prompt, {
+          model: body && typeof body.model === "string" ? body.model : null,
+        });
         if (result.error) {
-          return Response.json({ error: result.error }, { status: result.status || 502, headers: cors });
+          return Response.json(
+            { error: result.error, attempts: debug ? result.attempts : undefined },
+            { status: result.status || 502, headers: cors }
+          );
         }
         return Response.json(
-          { ok: true, provider: "openrouter", model: result.model, answer: result.answer },
+          {
+            ok: true,
+            provider: "openrouter",
+            model: result.model,
+            answer: result.answer,
+            attempts: debug ? result.attempts : undefined,
+          },
           { headers: cors }
         );
       }
