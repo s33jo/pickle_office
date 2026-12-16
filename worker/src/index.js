@@ -66,7 +66,8 @@ export default {
 
       const answer =
         data?.candidates?.[0]?.content?.parts
-          ?.map((part) => part.text || "")
+          ?.filter((part) => !part.thought)
+          .map((part) => part.text || "")
           .join("")
           .trim() || "";
 
