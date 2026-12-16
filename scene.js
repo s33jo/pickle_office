@@ -39,20 +39,20 @@ const CUSTOM_SLOTS_WIDE = [
   { x: 7.4, z: -2.45 },
 ];
 const DESK_SLOTS_COMPACT = [
-  { x: -2.6, z: 2.6 },
-  { x: 2.6, z: 2.6 },
-  { x: -2.6, z: -0.3 },
-  { x: 2.6, z: -0.3 },
-  { x: -2.6, z: -3.2 },
-  { x: 2.6, z: -3.2 },
+  { x: -3.25, z: 3.0 },
+  { x: 0, z: 3.0 },
+  { x: 3.25, z: 3.0 },
+  { x: -3.25, z: -0.5 },
+  { x: 0, z: -0.5 },
+  { x: 3.25, z: -0.5 },
 ];
 const CUSTOM_SLOTS_COMPACT = [
-  { x: -2.6, z: -5.6 },
-  { x: 2.6, z: -5.6 },
-  { x: -6.0, z: 2.6 },
-  { x: 6.0, z: 2.6 },
-  { x: -6.0, z: -0.3 },
-  { x: 6.0, z: -0.3 },
+  { x: -3.25, z: -4.0 },
+  { x: 0, z: -4.0 },
+  { x: 3.25, z: -4.0 },
+  { x: -3.25, z: -6.3 },
+  { x: 0, z: -6.3 },
+  { x: 3.25, z: -6.3 },
 ];
 
 const ROOM = { halfW: 11, backZ: -6.8, frontZ: 6.8, floorFront: 12, glassH: 3.5 };
@@ -1499,9 +1499,9 @@ function getPose(view) {
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 5.2, 16.2),
-      target: new THREE.Vector3(0, 1.5, -0.6),
-      fov: 52,
+      pos: new THREE.Vector3(0, 4.6, 13.9),
+      target: new THREE.Vector3(0, 1.7, -0.9),
+      fov: 56,
     };
   }
   const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
