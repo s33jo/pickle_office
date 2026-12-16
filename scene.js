@@ -1471,9 +1471,9 @@ function getPose(view) {
   if (view === 'city') {
     if (isCompact) {
       return {
-        pos: new THREE.Vector3(0, 4.6, 6.4),
-        target: new THREE.Vector3(0, 4.8, -8),
-        fov: 66,
+        pos: new THREE.Vector3(0, 4.2, 7.4),
+        target: new THREE.Vector3(0, 4.4, -8),
+        fov: 56,
       };
     }
     return {
@@ -1487,21 +1487,21 @@ function getPose(view) {
     const desk = desks.get(id);
     if (desk) {
       const yaw = desk.yaw;
-      const offset = (isCompact ? new THREE.Vector3(0.3, 2.5, 5.6) : new THREE.Vector3(0.55, 2.85, 4.55)).applyAxisAngle(Y_AXIS, yaw);
+      const offset = (isCompact ? new THREE.Vector3(0.3, 2.4, 4.9) : new THREE.Vector3(0.55, 2.85, 4.55)).applyAxisAngle(Y_AXIS, yaw);
       const targetOffset = new THREE.Vector3(0, 2.15, 0).applyAxisAngle(Y_AXIS, yaw);
       return {
         pos: new THREE.Vector3(desk.x + offset.x, offset.y, desk.z + offset.z),
         target: new THREE.Vector3(desk.x + targetOffset.x, targetOffset.y, desk.z + targetOffset.z),
-        fov: isCompact ? 54 : 42,
+        fov: isCompact ? 48 : 42,
       };
     }
   }
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 4.3, 10.4),
-      target: new THREE.Vector3(0, 2.2, -0.5),
-      fov: 66,
+      pos: new THREE.Vector3(0, 4.75, 13.6),
+      target: new THREE.Vector3(0, 1.55, -0.7),
+      fov: 54,
     };
   }
   const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
