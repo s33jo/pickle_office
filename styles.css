@@ -4226,32 +4226,43 @@ code {
     display: none;
   }
   .scene-label {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
     width: auto;
-    max-width: 104px;
-    padding: 5px 8px 6px 8px;
-    gap: 1px;
-    border-radius: 8px;
+    max-width: 150px;
+    padding: 4px 9px 4px 8px;
+    border-radius: 999px;
     border-left-width: 2px;
   }
   .scene-label::after {
     display: none;
+  }
+  .scene-label .sl-top {
+    gap: 4px;
   }
   .scene-label .sl-emoji {
     font-size: 11px;
   }
   .scene-label .sl-name {
     font-size: 11px;
-    max-width: 74px;
+    max-width: 68px;
   }
   .scene-label .sl-role {
     display: none;
   }
   .scene-label .sl-status {
-    font-size: 8px;
-    padding: 0 5px 0 4px;
-    margin-top: 1px;
-    gap: 4px;
+    font-size: 8.5px;
+    padding: 0;
+    margin-top: 0;
+    gap: 3px;
+    background: transparent;
+    border: 0;
+  }
+  .scene-label .sl-status-dot {
+    width: 4px;
+    height: 4px;
   }
   .camera-bar {
     bottom: 12px;
