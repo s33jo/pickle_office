@@ -1,6 +1,8 @@
 /* ==========================================================================
    합동 비서실 · Pickle Joint Office — app.js
    - 순수 ES Module (빌드 도구 없음)
+   - "피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(+커스텀)"에게
+     한 번에 지시하고, 6개 AI 슬롯의 상태·답변을 실시간으로 비교
    - Firebase Realtime Database(Web v10 modular SDK, CDN) 연동
    - Firebase 설정이 없으면 localStorage 기반 '로컬 데모 모드'로 동작
    ========================================================================== */
@@ -10,7 +12,10 @@ const FIREBASE_CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
 const DEFAULT_ROOM = 'office';
 const HEARTBEAT_MS = 30_000;
 const PRESENCE_STALE_MS = 150_000;
+const MAX_INSTRUCTION_LENGTH = 2000;
+const MAX_ANSWER_LENGTH = 4000;
 const MAX_NOTE_LENGTH = 1000;
+const MAX_MEMBERS = 12;
 
 const LS = {
   profile: 'pickle-office:profile:v1',
@@ -21,24 +26,35 @@ const LS = {
 };
 
 /* --------------------------------------------------------------------------
-   상수 메타
+   AI 멤버 정의 (기본 6개 + 방에서 추가하는 커스텀 멤버)
    -------------------------------------------------------------------------- */
+const AI_MEMBERS = [
+  { id: 'pickle', name: '피클', emoji: '🥒', color: '#2f8f5b', soft: '#e5f4eb', defaultRole: '비서실장 · 종합 정리' },
+  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#3b82f6', soft: '#dbeafe', defaultRole: '리서치 · 정보 조사' },
+  { id: 'gpt', name: '지피티', emoji: '🤖', color: '#0f9f7f', soft: '#d1fae5', defaultRole: '기획 · 글쓰기' },
+  { id: 'claude', name: '클로드', emoji: '🟠', color: '#d97757', soft: '#ffedd5', defaultRole: '분석 · 검토' },
+  { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#0f8b8d', soft: '#ccfbf1', defaultRole: '실시간 검색 · 출처 정리' },
+  { id: 'muse', name: '뮤즈', emoji: '🎨', color: '#a855f7', soft: '#f3e8ff', defaultRole: '창작 · 아이디어' },
+];
+const BUILTIN_IDS = new Set(AI_MEMBERS.map((member) => member.id));
+const CUSTOM_MEMBER_COLOR = '#64748b';
+const CUSTOM_MEMBER_SOFT = '#e2e8f0';
+
+/* --------------------------------------------------------------------------
+   상태 메타
+   -------------------------------------------------------------------------- */
+/* 접속한 피클(사람)의 상태 */
 const STATUS_META = {
   idle: { label: '대기중' },
   working: { label: '작업중' },
   resting: { label: '휴식' },
 };
 
-const TASK_STATUS = {
-  requested: { label: '요청됨', cls: 'task-requested', selectCls: 'status-requested' },
-  in_progress: { label: '진행중', cls: 'task-in-progress', selectCls: 'status-in_progress' },
-  done: { label: '완료', cls: 'task-done', selectCls: 'status-done' },
-};
-
-const PRIORITY = {
-  urgent: { label: '긴급', weight: 0 },
-  normal: { label: '보통', weight: 1 },
-  low: { label: '여유', weight: 2 },
+/* AI 슬롯(지시별 응답)의 상태 */
+const MEMBER_STATUS = {
+  idle: { label: '대기중', cls: 'mstatus-idle' },
+  working: { label: '작업중', cls: 'mstatus-working' },
+  done: { label: '답변완료', cls: 'mstatus-done' },
 };
 
 const NOTE_KIND = {
@@ -113,7 +129,14 @@ function h(tag, attrs = {}, ...children) {
       for (const [styleKey, styleValue] of Object.entries(value)) {
         node.style.setProperty(styleKey, styleValue);
       }
-    } else if (key === 'required' || key === 'disabled' || key === 'hidden' || key === 'selected' || key === 'readonly') {
+    } else if (
+      key === 'required' ||
+      key === 'disabled' ||
+      key === 'hidden' ||
+      key === 'selected' ||
+      key === 'readonly' ||
+      key === 'checked'
+    ) {
       node[key] = Boolean(value);
     } else if (key === 'value') {
       node.value = value;
@@ -181,6 +204,15 @@ function avatarNode(name, size = '', extraClass = '') {
   );
 }
 
+function memberStyle(member) {
+  return { '--member-color': member.color || CUSTOM_MEMBER_COLOR, '--member-soft': member.soft || CUSTOM_MEMBER_SOFT };
+}
+
+function excerpt(text, max = 120) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+
 function relativeTime(timestamp, now = Date.now()) {
   const ts = Number(timestamp);
   if (!Number.isFinite(ts) || ts <= 0) return '—';
@@ -217,13 +249,13 @@ function absoluteTime(timestamp) {
   }
 }
 
-function timeNode(timestamp, cls = 'meta-time') {
+function timeNode(timestamp, cls = '') {
   const ts = Number(timestamp);
   const valid = Number.isFinite(ts) && ts > 0;
   return h(
     'time',
     {
-      class: cls,
+      class: cls || undefined,
       datetime: valid ? new Date(ts).toISOString() : undefined,
       title: absoluteTime(ts),
       dataset: { ts: valid ? String(ts) : '' },
@@ -405,10 +437,14 @@ const state = {
   room: DEFAULT_ROOM,
   clientId: '',
   profile: null,
-  tasks: {},
+  instructions: {}, // instructionId -> { id, text, targets, createdBy, createdAt }
+  responses: {}, // instructionId -> { memberId -> { status, answer, updatedAt, updatedBy } }
+  members: {}, // memberId -> { role?, enabled?, custom?, name?, emoji?, createdAt? }
   notes: {},
   presence: {},
-  filters: { status: 'all', priority: 'all', assignee: 'all', search: '' },
+  targets: {}, // compose 대상 선택 (명시적으로 false가 아니면 선택 상태)
+  selectedInstructionId: null,
+  memberDialog: { memberId: null, instructionId: null },
   feedFilter: 'all',
   backend: null,
   mode: 'demo',
@@ -417,7 +453,6 @@ const state = {
   backendFailure: null,
   connected: false,
   presenceStarted: false,
-  editingTaskId: null,
 };
 
 /* --------------------------------------------------------------------------
@@ -429,7 +464,13 @@ class LocalBackend {
     this.room = room;
     this.clientId = clientId;
     this.key = LS.demoPrefix + room;
-    this.listeners = { tasks: new Set(), notes: new Set(), presence: new Set() };
+    this.listeners = {
+      instructions: new Set(),
+      responses: new Set(),
+      members: new Set(),
+      notes: new Set(),
+      presence: new Set(),
+    };
     this._onStorage = (event) => {
       if (event.key === this.key || event.key === null) this._emitAll();
     };
@@ -446,16 +487,19 @@ class LocalBackend {
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
+        const obj = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
         return {
-          tasks: parsed && typeof parsed.tasks === 'object' && parsed.tasks ? parsed.tasks : {},
-          notes: parsed && typeof parsed.notes === 'object' && parsed.notes ? parsed.notes : {},
-          presence: parsed && typeof parsed.presence === 'object' && parsed.presence ? parsed.presence : {},
+          instructions: obj(parsed && parsed.instructions),
+          responses: obj(parsed && parsed.responses),
+          members: obj(parsed && parsed.members),
+          notes: obj(parsed && parsed.notes),
+          presence: obj(parsed && parsed.presence),
         };
       } catch {
         /* 손상된 저장값은 빈 방으로 취급 */
       }
     }
-    return { tasks: {}, notes: {}, presence: {} };
+    return { instructions: {}, responses: {}, members: {}, notes: {}, presence: {} };
   }
 
   _write(data) {
@@ -487,15 +531,29 @@ class LocalBackend {
 
   _emitAll() {
     const data = this._read();
-    this._emit('tasks', { ...data.tasks });
+    this._emit('instructions', { ...data.instructions });
+    this._emit('responses', { ...data.responses });
+    this._emit('members', { ...data.members });
     this._emit('notes', { ...data.notes });
     this._emit('presence', this._livePresence(data.presence));
   }
 
-  subscribeTasks(callback) {
-    this.listeners.tasks.add(callback);
-    callback({ ...this._read().tasks });
-    return () => this.listeners.tasks.delete(callback);
+  subscribeInstructions(callback) {
+    this.listeners.instructions.add(callback);
+    callback({ ...this._read().instructions });
+    return () => this.listeners.instructions.delete(callback);
+  }
+
+  subscribeResponses(callback) {
+    this.listeners.responses.add(callback);
+    callback({ ...this._read().responses });
+    return () => this.listeners.responses.delete(callback);
+  }
+
+  subscribeMembers(callback) {
+    this.listeners.members.add(callback);
+    callback({ ...this._read().members });
+    return () => this.listeners.members.delete(callback);
   }
 
   subscribeNotes(callback) {
@@ -515,29 +573,71 @@ class LocalBackend {
     return () => {};
   }
 
-  async addTask(data) {
+  async addInstruction(data) {
     const store = this._read();
-    const id = `t${newId()}`;
-    store.tasks[id] = { ...data, id };
+    const id = `i${newId()}`;
+    store.instructions[id] = { ...data, id };
     this._write(store);
-    this._emit('tasks', { ...store.tasks });
+    this._emit('instructions', { ...store.instructions });
     return id;
   }
 
-  async updateTask(id, patch) {
+  async deleteInstruction(id) {
     const store = this._read();
-    if (!store.tasks[id]) throw new Error('NOT_FOUND');
-    store.tasks[id] = { ...store.tasks[id], ...patch };
-    this._write(store);
-    this._emit('tasks', { ...store.tasks });
+    if (store.instructions[id] || store.responses[id]) {
+      delete store.instructions[id];
+      delete store.responses[id];
+      this._write(store);
+      this._emit('instructions', { ...store.instructions });
+      this._emit('responses', { ...store.responses });
+    }
   }
 
-  async deleteTask(id) {
+  async setResponse(instructionId, memberId, patch) {
     const store = this._read();
-    if (store.tasks[id]) {
-      delete store.tasks[id];
+    const bucket =
+      store.responses[instructionId] && typeof store.responses[instructionId] === 'object'
+        ? store.responses[instructionId]
+        : {};
+    const previous = bucket[memberId] && typeof bucket[memberId] === 'object' ? bucket[memberId] : {};
+    bucket[memberId] = { ...previous, ...patch };
+    store.responses[instructionId] = bucket;
+    this._write(store);
+    this._emit('responses', { ...store.responses });
+  }
+
+  async updateMember(memberId, patch) {
+    const store = this._read();
+    const previous = store.members[memberId] && typeof store.members[memberId] === 'object' ? store.members[memberId] : {};
+    store.members[memberId] = { ...previous, ...patch, updatedAt: Date.now() };
+    this._write(store);
+    this._emit('members', { ...store.members });
+  }
+
+  async addCustomMember({ name, emoji, role }) {
+    const store = this._read();
+    const id = `c${newId()}`;
+    const now = Date.now();
+    store.members[id] = {
+      custom: true,
+      name,
+      emoji,
+      role,
+      enabled: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this._write(store);
+    this._emit('members', { ...store.members });
+    return id;
+  }
+
+  async deleteCustomMember(memberId) {
+    const store = this._read();
+    if (store.members[memberId]) {
+      delete store.members[memberId];
       this._write(store);
-      this._emit('tasks', { ...store.tasks });
+      this._emit('members', { ...store.members });
     }
   }
 
@@ -608,8 +708,12 @@ class LocalBackend {
 
 /* --------------------------------------------------------------------------
    백엔드 2: Firebase Realtime Database
-   구조: rooms/{roomCode}/tasks/{taskId}, rooms/{roomCode}/notes/{noteId},
-        rooms/{roomCode}/presence/{clientId}
+   구조:
+     rooms/{roomCode}/instructions/{instructionId}
+     rooms/{roomCode}/responses/{instructionId}/{memberId}
+     rooms/{roomCode}/members/{memberId}        (역할 · 켜짐/꺼짐 · 커스텀 멤버)
+     rooms/{roomCode}/notes/{noteId}
+     rooms/{roomCode}/presence/{clientId}
    -------------------------------------------------------------------------- */
 class FirebaseBackend {
   constructor({ app, database, rtdb, room, clientId }) {
@@ -640,28 +744,41 @@ class FirebaseBackend {
     handleBackendError(error);
   }
 
-  subscribeTasks(callback) {
-    const tasksRef = this._roomRef('tasks');
+  subscribeInstructions(callback) {
     return this.rtdb.onValue(
-      tasksRef,
+      this._roomRef('instructions'),
+      (snapshot) => callback(snapshot.val() || {}),
+      (error) => this._onSubscriptionError(error),
+    );
+  }
+
+  subscribeResponses(callback) {
+    return this.rtdb.onValue(
+      this._roomRef('responses'),
+      (snapshot) => callback(snapshot.val() || {}),
+      (error) => this._onSubscriptionError(error),
+    );
+  }
+
+  subscribeMembers(callback) {
+    return this.rtdb.onValue(
+      this._roomRef('members'),
       (snapshot) => callback(snapshot.val() || {}),
       (error) => this._onSubscriptionError(error),
     );
   }
 
   subscribeNotes(callback) {
-    const notesRef = this._roomRef('notes');
     return this.rtdb.onValue(
-      notesRef,
+      this._roomRef('notes'),
       (snapshot) => callback(snapshot.val() || {}),
       (error) => this._onSubscriptionError(error),
     );
   }
 
   subscribePresence(callback) {
-    const presenceRef = this._roomRef('presence');
     return this.rtdb.onValue(
-      presenceRef,
+      this._roomRef('presence'),
       (snapshot) => callback(snapshot.val() || {}),
       (error) => this._onSubscriptionError(error),
     );
@@ -676,20 +793,48 @@ class FirebaseBackend {
     );
   }
 
-  async addTask(data) {
-    const listRef = this._roomRef('tasks');
+  async addInstruction(data) {
+    const listRef = this._roomRef('instructions');
     const itemRef = this.rtdb.push(listRef);
     const id = itemRef.key;
     await this.rtdb.set(itemRef, { ...data, id });
     return id;
   }
 
-  async updateTask(id, patch) {
-    await this.rtdb.update(this._roomRef(`tasks/${id}`), patch);
+  async deleteInstruction(id) {
+    await this.rtdb.update(this._roomRef(), {
+      [`instructions/${id}`]: null,
+      [`responses/${id}`]: null,
+    });
   }
 
-  async deleteTask(id) {
-    await this.rtdb.remove(this._roomRef(`tasks/${id}`));
+  async setResponse(instructionId, memberId, patch) {
+    await this.rtdb.update(this._roomRef(`responses/${instructionId}/${memberId}`), patch);
+  }
+
+  async updateMember(memberId, patch) {
+    await this.rtdb.update(this._roomRef(`members/${memberId}`), { ...patch, updatedAt: this.now() });
+  }
+
+  async addCustomMember({ name, emoji, role }) {
+    const listRef = this._roomRef('members');
+    const itemRef = this.rtdb.push(listRef);
+    const id = `c${itemRef.key}`;
+    const now = this.now();
+    await this.rtdb.set(this._roomRef(`members/${id}`), {
+      custom: true,
+      name,
+      emoji,
+      role,
+      enabled: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  }
+
+  async deleteCustomMember(memberId) {
+    await this.rtdb.remove(this._roomRef(`members/${memberId}`));
   }
 
   async addNote(data) {
@@ -838,7 +983,7 @@ function renderBanner() {
       text: [
         '지금은 ',
         h('strong', {}, '로컬 데모 모드'),
-        '예요. 이 브라우저(localStorage)에만 저장되고 다른 피클과는 공유되지 않아요. Firebase를 연결하면 같은 방 코드를 쓰는 피클끼리 실시간으로 동기화돼요.',
+        '예요. 이 브라우저(localStorage)에만 저장되고 다른 피클과는 공유되지 않아요. Firebase를 연결하면 같은 방 코드를 쓰는 피클끼리 지시·답변·메모가 실시간으로 동기화돼요.',
       ],
       actions: [
         ['Firebase 연결하기', 'btn-primary', () => openDbDialog()],
@@ -929,7 +1074,7 @@ function clearBackendFailure() {
 }
 
 /* --------------------------------------------------------------------------
-   프로필 · 참여 현황
+   프로필 · 접속자(참여 피클) 현황
    -------------------------------------------------------------------------- */
 function presencePayload() {
   const profile = state.profile;
@@ -991,7 +1136,7 @@ function renderMyProfile() {
         { class: 'profile-empty' },
         h('span', { class: 'avatar lg placeholder', 'aria-hidden': 'true' }, '🥒'),
         h('strong', {}, '아직 프로필을 설정하지 않았어요'),
-        h('p', {}, '피클 이름과 담당자를 정하면 이 방의 참여 현황에 내가 나타나고, 할 일·메모에 내 이름이 남아요.'),
+        h('p', {}, '피클 이름과 담당자를 정하면 이 사무실의 참여 현황에 내가 나타나고, 지시와 메모에 보낸 사람 이름이 남아요.'),
         h(
           'button',
           { type: 'button', class: 'btn btn-primary btn-sm', on: { click: () => openProfileDialog() } },
@@ -1069,7 +1214,7 @@ function renderPresence() {
       h(
         'li',
         { class: 'presence-empty' },
-        '아직 이 방에 활동 중인 피클이 보이지 않아요. 내 프로필을 설정하면 여기에 내가 표시돼요.',
+        '아직 이 사무실에 접속 중인 피클이 보이지 않아요. 내 프로필을 설정하면 여기에 내가 표시돼요.',
       ),
     );
     return;
@@ -1103,404 +1248,962 @@ function renderPresence() {
 }
 
 function renderComposerAs() {
-  const node = $('#composerAs');
-  if (!node) return;
-  if (!state.profile) {
-    node.textContent = '프로필을 설정하면 내 이름으로 남겨져요';
-    return;
+  const profile = state.profile;
+  const broadcast = $('#broadcastAs');
+  if (broadcast) {
+    broadcast.textContent = profile
+      ? `보낸 사람: ${profile.name}${profile.owner ? ` · 담당 ${profile.owner}` : ''}`
+      : '프로필을 설정하면 보낸 사람 이름이 남아요';
   }
-  const owner = state.profile.owner ? ` · 담당 ${state.profile.owner}` : '';
-  node.textContent = `${state.profile.name}${owner} 이름으로 남겨져요`;
+  const noteNode = $('#noteComposerAs');
+  if (noteNode) {
+    noteNode.textContent = profile
+      ? `${profile.name}${profile.owner ? ` · 담당 ${profile.owner}` : ''} 이름으로 남겨져요`
+      : '프로필을 설정하면 내 이름으로 남겨져요';
+  }
 }
 
 /* --------------------------------------------------------------------------
-   공유 할 일 보드
+   AI 멤버 목록 · 지시 · 응답 도우미
    -------------------------------------------------------------------------- */
-function taskList() {
-  return Object.values(state.tasks || {}).filter((task) => task && typeof task === 'object' && task.title);
-}
+function getRoster() {
+  const membersNode = state.members && typeof state.members === 'object' ? state.members : {};
 
-function getFilteredTasks() {
-  const filters = state.filters;
-  const myName = state.profile ? state.profile.name : '';
-  const search = filters.search.trim().toLowerCase();
-
-  return taskList().filter((task) => {
-    const status = TASK_STATUS[task.status] ? task.status : 'requested';
-    const priority = PRIORITY[task.priority] ? task.priority : 'normal';
-    const assignee = (task.assignee || '').trim();
-
-    if (filters.status !== 'all' && status !== filters.status) return false;
-    if (filters.priority !== 'all' && priority !== filters.priority) return false;
-    if (filters.assignee === '__me__') {
-      if (!myName || assignee !== myName) return false;
-    } else if (filters.assignee !== 'all') {
-      if (assignee !== filters.assignee) return false;
-    }
-    if (search) {
-      const haystack = `${task.title || ''} ${task.detail || ''} ${assignee} ${task.createdBy || ''}`.toLowerCase();
-      if (!haystack.includes(search)) return false;
-    }
-    return true;
+  const builtIns = AI_MEMBERS.map((member) => {
+    const meta = membersNode[member.id] && typeof membersNode[member.id] === 'object' ? membersNode[member.id] : {};
+    const storedRole = typeof meta.role === 'string' ? meta.role.trim() : '';
+    return {
+      ...member,
+      custom: false,
+      role: storedRole || member.defaultRole,
+      enabled: meta.enabled !== false,
+    };
   });
+
+  const customs = Object.entries(membersNode)
+    .filter(
+      ([id, meta]) =>
+        !BUILTIN_IDS.has(id) &&
+        meta &&
+        typeof meta === 'object' &&
+        meta.custom === true &&
+        typeof meta.name === 'string' &&
+        meta.name.trim(),
+    )
+    .map(([id, meta]) => {
+      const emojiText = typeof meta.emoji === 'string' ? meta.emoji.trim() : '';
+      return {
+        id,
+        name: meta.name.trim().slice(0, 20),
+        emoji: emojiText ? Array.from(emojiText)[0] : '🤖',
+        color: CUSTOM_MEMBER_COLOR,
+        soft: CUSTOM_MEMBER_SOFT,
+        defaultRole: '커스텀 AI',
+        role: (typeof meta.role === 'string' && meta.role.trim()) || '커스텀 AI',
+        custom: true,
+        enabled: meta.enabled !== false,
+        createdAt: Number(meta.createdAt || 0),
+      };
+    })
+    .sort((a, b) => a.createdAt - b.createdAt);
+
+  return [...builtIns, ...customs];
 }
 
-function sortTasks(tasks) {
-  return [...tasks].sort((a, b) => {
-    const aDone = a.status === 'done';
-    const bDone = b.status === 'done';
-    if (aDone !== bDone) return aDone ? 1 : -1;
-    if (aDone) {
-      return Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0);
-    }
-    const aWeight = PRIORITY[a.priority] ? PRIORITY[a.priority].weight : 1;
-    const bWeight = PRIORITY[b.priority] ? PRIORITY[b.priority].weight : 1;
-    if (aWeight !== bWeight) return aWeight - bWeight;
-    return Number(b.createdAt || 0) - Number(a.createdAt || 0);
-  });
+function getActiveRoster() {
+  return getRoster().filter((member) => member.enabled);
 }
 
-function renderAssigneeFilter(allTasks) {
-  const select = $('#assigneeFilter');
-  if (!select) return;
-
-  const names = new Set();
-  for (const task of allTasks) {
-    if (task.assignee && typeof task.assignee === 'string') names.add(task.assignee.trim());
-  }
-  for (const entry of Object.values(state.presence || {})) {
-    if (entry && entry.name) names.add(entry.name);
-  }
-  if (state.profile && state.profile.name) names.add(state.profile.name);
-  names.delete('');
-
-  const sortedNames = Array.from(names).sort((a, b) => a.localeCompare(b, 'ko'));
-  const options = [['all', '담당: 전체']];
-  if (state.profile && state.profile.name) options.push(['__me__', `내 담당 (${state.profile.name})`]);
-  for (const name of sortedNames) options.push([name, name]);
-
-  if (state.filters.assignee !== 'all' && state.filters.assignee !== '__me__' && !names.has(state.filters.assignee)) {
-    state.filters.assignee = 'all';
-  }
-  if (state.filters.assignee === '__me__' && !(state.profile && state.profile.name)) {
-    state.filters.assignee = 'all';
-  }
-
-  const signature = options.map(([value, label]) => `${value}\u0001${label}`).join('\u0002');
-  if (select.dataset.signature !== signature) {
-    select.replaceChildren(...options.map(([value, label]) => h('option', { value }, label)));
-    select.dataset.signature = signature;
-  }
-  select.value = state.filters.assignee;
+function getMemberById(id) {
+  return getRoster().find((member) => member.id === id) || null;
 }
 
-function resetTaskFilters() {
-  state.filters = { status: 'all', priority: 'all', assignee: 'all', search: '' };
-  const search = $('#taskSearch');
-  if (search) search.value = '';
-  const priority = $('#priorityFilter');
-  if (priority) priority.value = 'all';
-  renderTasks();
+function instructionList() {
+  return Object.entries(state.instructions || {})
+    .filter(([, ins]) => ins && typeof ins === 'object' && typeof ins.text === 'string' && ins.text.trim())
+    .map(([id, ins]) => ({ ...ins, id }));
 }
 
-function renderTaskEmptyState() {
-  const isDemo = state.mode === 'demo' || state.mode === 'demo-fallback';
-  return h(
-    'li',
-    { class: 'empty' },
-    h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '📋'),
-    h('strong', {}, '아직 공유된 할 일이 없어요'),
-    h('p', {}, '‘할 일 추가’를 눌러 이 방의 피클들과 함께 처리할 일을 남겨 보세요.'),
-    h(
-      'div',
-      { class: 'empty-actions' },
-      h('button', { type: 'button', class: 'btn btn-primary btn-sm', on: { click: () => openTaskDialog() } }, '＋ 첫 할 일 추가'),
-      isDemo
-        ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', on: { click: () => loadSampleData() } }, '예시 데이터로 둘러보기')
-        : null,
-    ),
+function sortInstructionsDesc(list) {
+  return [...list].sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+}
+
+function getInstructionById(id) {
+  if (!id) return null;
+  return instructionList().find((ins) => ins.id === id) || null;
+}
+
+function targetsOf(instruction) {
+  const targets = instruction && instruction.targets;
+  if (!targets || typeof targets !== 'object') return [];
+  return getRoster().filter((member) => Boolean(targets[member.id]));
+}
+
+function getResponse(instructionId, memberId) {
+  const bucket = state.responses ? state.responses[instructionId] : null;
+  if (!bucket || typeof bucket !== 'object') return null;
+  const response = bucket[memberId];
+  return response && typeof response === 'object' ? response : null;
+}
+
+function getLatestInstructionForMember(memberId) {
+  return (
+    sortInstructionsDesc(instructionList()).find((ins) => ins.targets && typeof ins.targets === 'object' && ins.targets[memberId]) ||
+    null
   );
 }
 
-function renderTaskCard(task) {
-  const priority = PRIORITY[task.priority] ? task.priority : 'normal';
-  const status = TASK_STATUS[task.status] ? task.status : 'requested';
-  const statusMeta = TASK_STATUS[status];
-  const myName = state.profile ? state.profile.name : '';
-  const assignee = (task.assignee || '').trim();
-  const isMe = Boolean(assignee && myName && assignee === myName);
+function getMemberSummary(memberId) {
+  const latest = getLatestInstructionForMember(memberId);
+  const response = latest ? getResponse(latest.id, memberId) : null;
+  const status = response && MEMBER_STATUS[response.status] ? response.status : 'idle';
+  return { latest, response, status };
+}
 
-  const assigneeNode = assignee
-    ? h(
-        'span',
-        { class: `assignee-chip${isMe ? ' is-me' : ''}`, title: isMe ? '내가 담당' : `담당 피클: ${assignee}` },
-        '👤 ',
-        assignee,
-        isMe ? ' (나)' : '',
-      )
-    : h('span', { class: 'assignee-chip is-empty', title: '담당 피클이 지정되지 않았어요' }, '담당 미지정');
+function responseStats(instruction) {
+  const targets = targetsOf(instruction);
+  let done = 0;
+  let working = 0;
+  for (const member of targets) {
+    const response = getResponse(instruction.id, member.id);
+    if (response && response.status === 'done') done += 1;
+    else if (response && response.status === 'working') working += 1;
+  }
+  return { total: targets.length, done, working };
+}
+
+function buildMemberPrompt(instruction, member) {
+  return [
+    '[합동 비서실 지시]',
+    instruction.text,
+    '',
+    `[담당 AI] ${member.name}${member.emoji ? ` ${member.emoji}` : ''} — ${member.role}`,
+    '위 지시를 맡은 역할에 맞게 처리하고, 결과를 간결하게 정리해 주세요.',
+  ].join('\n');
+}
+
+async function copyMemberPrompt(memberId, instructionId = null) {
+  const member = getMemberById(memberId);
+  if (!member) return false;
+  let instruction = instructionId ? getInstructionById(instructionId) : null;
+  if (!instruction) instruction = getLatestInstructionForMember(memberId);
+  if (!instruction) {
+    showToast('복사할 지시가 아직 없어요.', 'error');
+    return false;
+  }
+  const ok = await copyText(buildMemberPrompt(instruction, member));
+  if (ok) {
+    showToast(`${member.name}에 붙여넣을 지시문을 복사했어요. AI 창에 붙여넣고 결과를 다시 답변으로 남겨 주세요.`);
+  } else {
+    showToast('복사하지 못했어요. 지시문을 직접 복사해 주세요.', 'error');
+  }
+  return ok;
+}
+
+/* --------------------------------------------------------------------------
+   통합 지시창 (대상 선택 · 브로드캐스트)
+   -------------------------------------------------------------------------- */
+function isTargetChecked(memberId) {
+  return state.targets[memberId] !== false;
+}
+
+function syncTargetControls() {
+  const active = getActiveRoster();
+  const count = active.filter((member) => isTargetChecked(member.id)).length;
+
+  const selectAll = $('#selectAllTargets');
+  if (selectAll) {
+    selectAll.checked = active.length > 0 && count === active.length;
+    selectAll.indeterminate = count > 0 && count < active.length;
+    selectAll.disabled = active.length === 0;
+  }
+
+  const button = $('#broadcastSubmitBtn');
+  if (button) {
+    if (active.length === 0) button.textContent = '켜진 AI 멤버가 없어요';
+    else if (count === 0) button.textContent = '대상 AI를 선택하세요';
+    else if (count === active.length) button.textContent = `${count}개 AI에게 한 번에 지시하기`;
+    else button.textContent = `${count}개 AI에게 지시하기`;
+  }
+}
+
+function renderTargetPicks() {
+  const host = $('#targetPicks');
+  if (!host) return;
+  const active = getActiveRoster();
+  if (active.length === 0) {
+    host.replaceChildren(
+      h('span', { class: 'target-empty' }, '켜진 AI 멤버가 없어요. 위 ‘멤버 관리’에서 멤버를 켜 주세요.'),
+    );
+    syncTargetControls();
+    return;
+  }
+  host.replaceChildren(
+    ...active.map((member) => {
+      const input = h('input', {
+        type: 'checkbox',
+        value: member.id,
+        checked: isTargetChecked(member.id),
+        on: {
+          change: (event) => {
+            state.targets[member.id] = event.target.checked;
+            syncTargetControls();
+          },
+        },
+      });
+      return h(
+        'label',
+        { class: 'target-pick', style: memberStyle(member), title: `${member.name} · ${member.role}` },
+        input,
+        h(
+          'span',
+          { class: 'target-pick-face' },
+          h('span', { class: 'tp-emoji', 'aria-hidden': 'true' }, member.emoji),
+          member.name,
+        ),
+      );
+    }),
+  );
+  syncTargetControls();
+}
+
+function updateInstructionCharCount() {
+  const textarea = $('#instructionText');
+  const counter = $('#instructionCharCount');
+  if (!textarea || !counter) return;
+  const length = textarea.value.length;
+  counter.textContent = `${length} / ${MAX_INSTRUCTION_LENGTH}`;
+  counter.classList.toggle('is-near', length > MAX_INSTRUCTION_LENGTH * 0.9);
+}
+
+async function handleBroadcastSubmit(event) {
+  event.preventDefault();
+  if (!state.backend) {
+    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
+    return;
+  }
+  if (!state.profile) {
+    showToast('먼저 내 피클 프로필을 설정해 주세요.', 'error');
+    openProfileDialog();
+    return;
+  }
+
+  const textarea = $('#instructionText');
+  const text = textarea.value.trim();
+  if (!text) {
+    markInvalid(textarea);
+    showToast('지시 내용을 입력해 주세요.', 'error');
+    textarea.focus();
+    return;
+  }
+
+  const active = getActiveRoster();
+  const selected = active.filter((member) => isTargetChecked(member.id));
+  if (selected.length === 0) {
+    showToast('지시할 AI를 하나 이상 선택해 주세요.', 'error');
+    return;
+  }
+
+  const targets = {};
+  for (const member of selected) targets[member.id] = true;
+
+  try {
+    const now = state.backend.now();
+    const id = await state.backend.addInstruction({
+      text: text.slice(0, MAX_INSTRUCTION_LENGTH),
+      targets,
+      createdBy: state.profile.name,
+      createdById: state.clientId,
+      createdAt: now,
+    });
+    for (const member of selected) {
+      await state.backend.setResponse(id, member.id, {
+        status: 'idle',
+        answer: '',
+        updatedAt: now,
+        updatedBy: '',
+      });
+    }
+    state.selectedInstructionId = id;
+    clearBackendFailure();
+    await recordActivity();
+    textarea.value = '';
+    updateInstructionCharCount();
+    showToast(`${selected.map((member) => member.name).join(', ')}에게 지시를 보냈어요.`);
+    renderAll();
+  } catch (error) {
+    handleBackendError(error);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   AI 멤버 보드 (6개 + 커스텀)
+   -------------------------------------------------------------------------- */
+function renderMembers() {
+  const grid = $('#memberGrid');
+  if (!grid) return;
+  const roster = getRoster();
+
+  const cards = roster.map((member) => {
+    const { latest, response, status } = getMemberSummary(member.id);
+    const statusMeta = MEMBER_STATUS[status];
+    const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
+    const updatedAt = (response && response.updatedAt) || (latest && latest.createdAt) || null;
+    const hasAnswer = Boolean(answer);
+
+    return h(
+      'article',
+      {
+        class: `member-card mstatus-${status}${member.enabled ? '' : ' is-disabled'}`,
+        dataset: { memberId: member.id },
+        style: memberStyle(member),
+      },
+      h(
+        'header',
+        { class: 'member-head' },
+        h('span', { class: 'member-avatar', 'aria-hidden': 'true' }, member.emoji),
+        h(
+          'div',
+          { class: 'member-title' },
+          h('h3', {}, member.name),
+          h('p', { class: 'member-role' }, member.role),
+        ),
+        member.enabled
+          ? h('span', { class: `badge member-status ${statusMeta.cls}` }, statusMeta.label)
+          : h('span', { class: 'badge member-status mstatus-off' }, '꺼짐'),
+      ),
+      h(
+        'div',
+        { class: 'member-block' },
+        h('span', { class: 'member-label' }, '최근 지시'),
+        latest
+          ? h('p', { class: 'member-instruction', title: latest.text }, latest.text)
+          : h('p', { class: 'member-placeholder' }, member.enabled ? '아직 받은 지시가 없어요.' : '멤버 관리에서 꺼 둔 멤버예요.'),
+        latest ? h('p', { class: 'member-time' }, '받은 시각 ', timeNode(latest.createdAt, '')) : null,
+      ),
+      h(
+        'div',
+        { class: 'member-block' },
+        h('span', { class: 'member-label' }, '답변 / 결과 요약'),
+        hasAnswer
+          ? h('p', { class: 'member-answer', title: excerpt(answer, 400) }, excerpt(answer, 140))
+          : h(
+              'p',
+              { class: 'member-placeholder' },
+              status === 'working'
+                ? '작업 중이에요. 아직 답변이 없어요.'
+                : status === 'done'
+                  ? '답변완료로 표시됐지만 저장된 내용이 없어요.'
+                  : '아직 답변이 없어요.',
+            ),
+      ),
+      h(
+        'div',
+        { class: 'member-foot' },
+        h('span', { class: 'member-updated' }, updatedAt ? timeNode(updatedAt, '') : ''),
+        h(
+          'div',
+          { class: 'member-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-ghost btn-xs',
+              disabled: !latest,
+              title: latest ? `${member.name}에 붙여넣을 지시문 복사` : '아직 복사할 지시가 없어요',
+              on: { click: () => copyMemberPrompt(member.id) },
+            },
+            '📋 지시문 복사',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-primary btn-xs',
+              on: { click: () => openMemberDialog(member.id) },
+            },
+            hasAnswer ? '✍️ 답변 수정' : '✍️ 답변 작성',
+          ),
+        ),
+      ),
+    );
+  });
+
+  grid.replaceChildren(...cards);
+}
+
+/* --------------------------------------------------------------------------
+   실시간 비교 · 지시 기록
+   -------------------------------------------------------------------------- */
+function selectInstruction(id) {
+  state.selectedInstructionId = id;
+  renderCompare();
+  renderHistory();
+  const card = $('#compareCard');
+  if (card && typeof card.scrollIntoView === 'function') {
+    const rect = card.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight * 0.6) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+}
+
+function renderCompareSlot(instruction, member) {
+  const isTarget = Boolean(instruction.targets && instruction.targets[member.id]);
+  const response = getResponse(instruction.id, member.id);
+  const statusKey = response && MEMBER_STATUS[response.status] ? response.status : 'idle';
+  const statusMeta = MEMBER_STATUS[statusKey];
+  const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
+  const updatedAt = (response && response.updatedAt) || (isTarget ? instruction.createdAt : null);
+  const updatedBy = response && response.updatedBy ? response.updatedBy : '';
+
+  const header = h(
+    'header',
+    { class: 'slot-head' },
+    h('span', { class: 'slot-avatar', 'aria-hidden': 'true' }, member.emoji),
+    h(
+      'div',
+      { class: 'slot-title' },
+      h('h3', {}, member.name),
+      h('p', { class: 'slot-role' }, member.role),
+    ),
+    isTarget
+      ? h('span', { class: `badge member-status ${statusMeta.cls}` }, statusMeta.label)
+      : h('span', { class: 'badge member-status mstatus-off' }, '대상 아님'),
+  );
+
+  if (!isTarget) {
+    return h(
+      'article',
+      { class: 'compare-slot is-off', dataset: { memberId: member.id }, style: memberStyle(member) },
+      header,
+      h('p', { class: 'slot-off' }, '이 지시의 대상이 아니에요.'),
+    );
+  }
 
   const statusSelect = h(
     'select',
     {
-      class: `task-status-select ${statusMeta.selectCls}`,
-      'aria-label': `‘${task.title}’ 상태 변경`,
+      class: `slot-status-select ${statusMeta.cls}`,
+      'aria-label': `${member.name} 슬롯 상태 변경`,
       on: {
-        change: (event) => {
-          changeTaskStatus(task.id, event.target.value);
-        },
+        change: (event) => updateSlotStatus(instruction.id, member.id, event.target.value),
       },
     },
-    ...Object.entries(TASK_STATUS).map(([key, meta]) => h('option', { value: key }, meta.label)),
+    ...Object.entries(MEMBER_STATUS).map(([key, meta]) => h('option', { value: key }, meta.label)),
   );
-  statusSelect.value = status;
+  statusSelect.value = statusKey;
 
   return h(
-    'li',
-    {
-      class: `task-card prio-${priority}${status === 'done' ? ' is-done' : ''}`,
-      dataset: { taskId: task.id },
-    },
+    'article',
+    { class: `compare-slot mstatus-${statusKey}`, dataset: { memberId: member.id }, style: memberStyle(member) },
+    header,
     h(
       'div',
-      { class: 'task-body' },
-      h(
-        'div',
-        { class: 'task-badges' },
-        h('span', { class: `badge prio-${priority}` }, PRIORITY[priority].label),
-        isMe ? h('span', { class: 'me-tag' }, '내 담당') : null,
-      ),
-      h('h3', { class: 'task-title' }, task.title),
-      task.detail ? h('p', { class: 'task-desc' }, task.detail) : null,
-      h(
-        'div',
-        { class: 'task-meta' },
-        assigneeNode,
-        h('span', {}, `요청자 ${task.createdBy || '—'}`),
-        h('span', { class: 'meta-time-wrap' }, '· ', timeNode(task.createdAt || task.updatedAt, 'meta-time')),
-      ),
+      { class: 'slot-answer' },
+      answer
+        ? h('p', { class: 'slot-answer-text' }, answer)
+        : h(
+            'p',
+            { class: 'slot-answer-empty' },
+            statusKey === 'working'
+              ? '작업 중이에요. 아직 답변이 없어요. 결과가 나오면 ‘답변 작성’에 붙여넣어 주세요.'
+              : '아직 답변이 없어요. ‘지시문 복사’로 복사해 AI 창에 붙여넣고, 결과를 ‘답변 작성’에 남겨 보세요.',
+          ),
     ),
     h(
       'div',
-      { class: 'task-side' },
+      { class: 'slot-meta' },
+      h('span', {}, '업데이트 ', timeNode(updatedAt, '')),
+      updatedBy ? h('span', {}, '· ', updatedBy) : null,
+    ),
+    h(
+      'div',
+      { class: 'slot-actions' },
       statusSelect,
       h(
         'div',
-        { class: 'task-icon-btns' },
+        { class: 'slot-buttons' },
         h(
           'button',
           {
             type: 'button',
-            class: 'icon-btn',
-            title: '할 일 수정',
-            'aria-label': `‘${task.title}’ 수정`,
-            on: { click: () => openTaskDialog(task) },
+            class: 'btn btn-ghost btn-xs',
+            title: `${member.name}에 붙여넣을 지시문 복사`,
+            on: { click: () => copyMemberPrompt(member.id, instruction.id) },
           },
-          '✏️',
+          '📋 지시문 복사',
         ),
         h(
           'button',
           {
             type: 'button',
-            class: 'icon-btn danger',
-            title: '할 일 삭제',
-            'aria-label': `‘${task.title}’ 삭제`,
-            on: { click: () => confirmDeleteTask(task) },
+            class: 'btn btn-primary btn-xs',
+            on: { click: () => openMemberDialog(member.id, instruction.id) },
           },
-          '🗑️',
+          answer ? '✍️ 답변 수정' : '✍️ 답변 작성',
         ),
       ),
     ),
   );
 }
 
-function renderTasks() {
-  const allTasks = taskList();
-  const counts = { all: allTasks.length, requested: 0, in_progress: 0, done: 0 };
-  for (const task of allTasks) {
-    const status = TASK_STATUS[task.status] ? task.status : 'requested';
-    counts[status] += 1;
-  }
+function renderCompare() {
+  const box = $('#compareInstruction');
+  const grid = $('#compareGrid');
+  const progress = $('#compareProgress');
+  if (!box || !grid) return;
 
-  const tabsHost = $('#statusTabs');
-  if (tabsHost) {
-    const tabs = [
-      ['all', '전체'],
-      ['requested', '요청됨'],
-      ['in_progress', '진행중'],
-      ['done', '완료'],
-    ];
-    tabsHost.replaceChildren(
-      ...tabs.map(([key, label]) =>
+  const all = sortInstructionsDesc(instructionList());
+  if (all.length === 0) {
+    if (progress) progress.textContent = '0/6';
+    box.replaceChildren();
+    const isDemo = state.mode === 'demo' || state.mode === 'demo-fallback';
+    grid.replaceChildren(
+      h(
+        'div',
+        { class: 'empty compare-empty' },
+        h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '📢'),
+        h('strong', {}, '아직 보낸 지시가 없어요'),
+        h('p', {}, '위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 한 번에 보내 보세요. 6개 AI의 답변이 여기에 나란히 모여요.'),
         h(
-          'button',
-          {
-            type: 'button',
-            class: 'seg-btn',
-            role: 'tab',
-            'aria-selected': String(state.filters.status === key),
-            on: {
-              click: () => {
-                state.filters.status = key;
-                renderTasks();
-              },
-            },
-          },
-          label,
-          h('span', { class: 'seg-count' }, String(counts[key] ?? 0)),
+          'div',
+          { class: 'empty-actions' },
+          isDemo
+            ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', on: { click: () => loadSampleData() } }, '예시 지시로 둘러보기')
+            : null,
         ),
       ),
     );
-  }
-
-  renderAssigneeFilter(allTasks);
-
-  const summary = $('#taskSummary');
-  if (summary) {
-    if (allTasks.length === 0) {
-      summary.textContent = '할 일을 추가하면 이 방의 모든 피클에게 실시간으로 보여요.';
-    } else {
-      summary.textContent = `전체 ${allTasks.length}개 · 진행 중 ${counts.requested + counts.in_progress}개 · 완료 ${counts.done}개`;
-    }
-  }
-
-  const list = $('#taskList');
-  if (!list) return;
-
-  if (allTasks.length === 0) {
-    list.replaceChildren(renderTaskEmptyState());
     return;
   }
 
-  const filtered = sortTasks(getFilteredTasks());
-  if (filtered.length === 0) {
+  let selected = state.selectedInstructionId ? all.find((ins) => ins.id === state.selectedInstructionId) : null;
+  if (!selected) {
+    selected = all[0];
+    state.selectedInstructionId = selected.id;
+  }
+
+  const targets = targetsOf(selected);
+  const stats = responseStats(selected);
+  if (progress) progress.textContent = `${stats.done}/${stats.total}`;
+
+  box.replaceChildren(
+    h(
+      'div',
+      { class: 'instruction-bubble' },
+      h(
+        'div',
+        { class: 'instruction-bubble-head' },
+        h('span', { class: 'instruction-badge' }, '선택한 지시'),
+        h(
+          'span',
+          { class: 'instruction-targets', title: `대상: ${targets.map((member) => member.name).join(', ') || '없음'}` },
+          targets.map((member) => member.emoji).join(' ') || '—',
+        ),
+      ),
+      h('p', { class: 'instruction-text' }, selected.text),
+      h(
+        'div',
+        { class: 'instruction-meta' },
+        h('span', {}, '보낸 사람 ', h('strong', {}, selected.createdBy || '—')),
+        h('span', {}, '· ', timeNode(selected.createdAt, '')),
+        h('span', {}, `· 대상 ${targets.length}개 AI`),
+        h('span', {}, `· 답변 완료 ${stats.done}/${stats.total}`),
+      ),
+    ),
+  );
+
+  const roster = getRoster();
+  const visible = roster.filter(
+    (member) => member.enabled || Boolean(selected.targets && selected.targets[member.id]),
+  );
+
+  if (visible.length === 0) {
+    grid.replaceChildren(
+      h(
+        'div',
+        { class: 'empty compare-empty' },
+        h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '🤖'),
+        h('strong', {}, '켜진 AI 멤버가 없어요'),
+        h('p', {}, 'AI 멤버 보드의 ‘멤버 관리’에서 멤버를 켜면 여기에 답변 슬롯이 나타나요.'),
+      ),
+    );
+    return;
+  }
+
+  grid.replaceChildren(...visible.map((member) => renderCompareSlot(selected, member)));
+}
+
+async function updateSlotStatus(instructionId, memberId, status) {
+  if (!state.backend || !MEMBER_STATUS[status]) return;
+  const member = getMemberById(memberId);
+  if (!member) return;
+  try {
+    await state.backend.setResponse(instructionId, memberId, {
+      status,
+      updatedAt: state.backend.now(),
+      updatedBy: state.profile ? state.profile.name : '익명',
+    });
+    clearBackendFailure();
+    await recordActivity();
+    showToast(`${member.name} 상태를 ‘${MEMBER_STATUS[status].label}’(으)로 바꿨어요.`);
+  } catch (error) {
+    handleBackendError(error);
+    renderCompare();
+  }
+}
+
+function renderHistory() {
+  const list = $('#historyList');
+  const count = $('#historyCount');
+  if (!list) return;
+
+  const all = sortInstructionsDesc(instructionList());
+  if (count) count.textContent = String(all.length);
+
+  if (all.length === 0) {
     list.replaceChildren(
       h(
         'li',
         { class: 'empty' },
-        h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '🔎'),
-        h('strong', {}, '조건에 맞는 할 일이 없어요'),
-        h('p', {}, '검색어나 필터를 바꿔 보세요.'),
-        h(
-          'div',
-          { class: 'empty-actions' },
-          h('button', { type: 'button', class: 'btn btn-ghost btn-sm', on: { click: resetTaskFilters } }, '필터 초기화'),
-        ),
+        h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '🗂️'),
+        h('strong', {}, '아직 지시 기록이 없어요'),
+        h('p', {}, '통합 지시창에서 첫 지시를 보내면 여기에 차곡차곡 쌓여요.'),
       ),
     );
     return;
   }
 
-  list.replaceChildren(...filtered.map(renderTaskCard));
+  const selectedId = state.selectedInstructionId || (all[0] && all[0].id);
+
+  list.replaceChildren(
+    ...all.map((ins) => {
+      const targets = targetsOf(ins);
+      const stats = responseStats(ins);
+      const active = ins.id === selectedId;
+      const progressLabel = stats.total > 0 ? `답변 ${stats.done}/${stats.total}` : '대상 없음';
+      return h(
+        'li',
+        { class: `history-item${active ? ' is-active' : ''}` },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'history-select',
+            'aria-pressed': String(active),
+            on: { click: () => selectInstruction(ins.id) },
+          },
+          h(
+            'div',
+            { class: 'history-top' },
+            h(
+              'span',
+              {
+                class: 'history-targets',
+                'aria-label': `대상: ${targets.map((member) => member.name).join(', ') || '없음'}`,
+              },
+              targets.map((member) => member.emoji).join(' ') || '—',
+            ),
+            h('span', { class: 'history-progress' }, progressLabel),
+            timeNode(ins.createdAt, 'history-time'),
+          ),
+          h('p', { class: 'history-text' }, excerpt(ins.text, 90)),
+          h(
+            'div',
+            { class: 'history-meta' },
+            `${ins.createdBy || '알 수 없음'} · 대상 ${targets.map((member) => member.name).join(', ') || '없음'}`,
+          ),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'icon-btn danger history-delete',
+            title: '지시 삭제',
+            'aria-label': `‘${excerpt(ins.text, 20)}’ 지시 삭제`,
+            on: { click: () => confirmDeleteInstruction(ins) },
+          },
+          '🗑️',
+        ),
+      );
+    }),
+  );
 }
 
-async function changeTaskStatus(id, nextStatus) {
-  if (!TASK_STATUS[nextStatus]) return;
-  if (!state.backend) {
-    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
-    renderTasks();
-    return;
-  }
-  const task = state.tasks[id];
-  if (!task) {
-    showToast('이미 삭제된 할 일이에요.', 'error');
-    renderTasks();
-    return;
-  }
-  const currentStatus = TASK_STATUS[task.status] ? task.status : 'requested';
-  if (currentStatus === nextStatus) return;
-  try {
-    await state.backend.updateTask(id, { status: nextStatus, updatedAt: state.backend.now() });
-    clearBackendFailure();
-    await recordActivity();
-    showToast(`상태를 ‘${TASK_STATUS[nextStatus].label}’(으)로 바꿨어요.`);
-  } catch (error) {
-    handleBackendError(error);
-    renderTasks();
-  }
-}
-
-async function confirmDeleteTask(task) {
-  if (!state.backend) {
-    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
-    return;
-  }
-  const shortTitle = task.title.length > 24 ? `${task.title.slice(0, 24)}…` : task.title;
-  if (!window.confirm(`‘${shortTitle}’ 할 일을 삭제할까요?`)) return;
-  try {
-    await state.backend.deleteTask(task.id);
-    clearBackendFailure();
-    await recordActivity();
-    showToast('할 일을 삭제했어요.');
-  } catch (error) {
-    handleBackendError(error);
-    renderTasks();
-  }
-}
-
-async function loadSampleData() {
+async function confirmDeleteInstruction(instruction) {
   if (!state.backend) return;
-  const myName = state.profile ? state.profile.name : '';
-  const now = state.backend.now();
-  const minute = 60_000;
-  const tasks = [
-    {
-      title: '이번 주 합동 브리핑 자료 정리',
-      detail: '각 피클이 맡은 일의 진행 상황을 한 줄씩 모아 주세요.',
-      status: 'requested',
-      priority: 'normal',
-      assignee: myName,
-      createdBy: '합동 비서실',
-      createdById: 'sample',
-      createdAt: now - 12 * minute,
-      updatedAt: now - 12 * minute,
-    },
-    {
-      title: '방 코드를 다른 피클에게 공유하기',
-      detail: '헤더의 방 배지를 눌러 초대 링크를 복사할 수 있어요.',
-      status: 'in_progress',
-      priority: 'urgent',
-      assignee: myName,
-      createdBy: '합동 비서실',
-      createdById: 'sample',
-      createdAt: now - 40 * minute,
-      updatedAt: now - 5 * minute,
-    },
-    {
-      title: '할 일 상태 바꿔 보기',
-      detail: '오른쪽 상태 배지를 눌러 요청됨 → 진행중 → 완료로 바꿀 수 있어요.',
-      status: 'done',
-      priority: 'low',
-      assignee: myName,
-      createdBy: '합동 비서실',
-      createdById: 'sample',
-      createdAt: now - 90 * minute,
-      updatedAt: now - 30 * minute,
-    },
-  ];
-  const notes = [
-    {
-      kind: 'notice',
-      text: '합동 비서실에 오신 걸 환영해요! 방 코드를 공유하면 다른 피클과 실시간으로 함께 쓸 수 있어요.',
-      author: '합동 비서실',
-      authorId: 'sample',
-      authorOwner: '',
-      createdAt: now - 15 * minute,
-    },
-    {
-      kind: 'memo',
-      text: '할 일은 요청됨 → 진행중 → 완료 순서로 상태를 바꿀 수 있고, 담당 피클과 우선순위(긴급/보통/여유)도 정할 수 있어요.',
-      author: '합동 비서실',
-      authorId: 'sample',
-      authorOwner: '',
-      createdAt: now - 10 * minute,
-    },
-  ];
+  const ok = window.confirm(
+    `이 지시와 AI들의 답변을 모두 삭제할까요?\n\n“${excerpt(instruction.text, 60)}”`,
+  );
+  if (!ok) return;
   try {
-    for (const task of tasks) await state.backend.addTask(task);
-    for (const note of notes) await state.backend.addNote(note);
+    await state.backend.deleteInstruction(instruction.id);
+    if (state.selectedInstructionId === instruction.id) state.selectedInstructionId = null;
+    clearBackendFailure();
     await recordActivity();
-    showToast('예시 할 일과 메모를 채워 넣었어요.');
+    showToast('지시를 삭제했어요.');
+    renderAll();
+  } catch (error) {
+    handleBackendError(error);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   AI 멤버 슬롯 다이얼로그 (역할 · 상태 · 답변 저장)
+   -------------------------------------------------------------------------- */
+function openMemberDialog(memberId, instructionId = undefined) {
+  const member = getMemberById(memberId);
+  if (!member) return;
+  const dialog = $('#memberDialog');
+  if (!dialog) return;
+
+  let instruction = null;
+  if (instructionId === undefined || instructionId === null) {
+    instruction = getLatestInstructionForMember(memberId);
+  } else {
+    instruction = getInstructionById(instructionId);
+  }
+  state.memberDialog = { memberId: member.id, instructionId: instruction ? instruction.id : null };
+
+  const emojiNode = $('#memberDialogEmoji');
+  emojiNode.textContent = member.emoji;
+  emojiNode.style.setProperty('--member-color', member.color);
+  emojiNode.style.setProperty('--member-soft', member.soft);
+  $('#memberDialogTitle').textContent = `${member.name} 슬롯`;
+
+  const instructionBox = $('#memberDialogInstruction');
+  if (instruction) {
+    const targets = targetsOf(instruction);
+    instructionBox.replaceChildren(
+      h(
+        'div',
+        { class: 'mini-instruction' },
+        h('span', { class: 'mini-label' }, '이 슬롯에 배정된 지시'),
+        h('p', { class: 'mini-text' }, instruction.text),
+        h(
+          'span',
+          { class: 'mini-meta' },
+          `보낸 사람 ${instruction.createdBy || '—'} · ${relativeTime(instruction.createdAt)} · 대상 ${targets.map((m) => m.name).join(', ') || '없음'}`,
+        ),
+      ),
+    );
+  } else {
+    instructionBox.replaceChildren(
+      h(
+        'div',
+        { class: 'mini-empty' },
+        '아직 이 AI에게 배정된 지시가 없어요. 위 통합 지시창에서 지시를 보내면 상태와 답변을 남길 수 있어요.',
+      ),
+    );
+  }
+
+  $('#memberRoleInput').value = member.role;
+
+  const response = instruction ? getResponse(instruction.id, member.id) : null;
+  const status = response && MEMBER_STATUS[response.status] ? response.status : 'idle';
+  for (const input of $$('input[name="memberStatus"]')) {
+    input.checked = input.value === status;
+    input.disabled = !instruction;
+  }
+  const answerInput = $('#memberAnswerInput');
+  answerInput.value = response && typeof response.answer === 'string' ? response.answer : '';
+  answerInput.disabled = !instruction;
+  $('#copyMemberPromptDialogBtn').disabled = !instruction;
+  $('#memberDialogHint').textContent = instruction
+    ? 'AI 창에서 받은 답변을 그대로 붙여넣어도 좋아요. 상태를 ‘답변완료’로 바꾸고 저장해 주세요.'
+    : '지시가 생기면 상태와 답변을 저장할 수 있어요. 지금은 담당 역할만 바꿀 수 있어요.';
+
+  const meta = $('#memberDialogMeta');
+  if (response && response.updatedAt) {
+    meta.textContent = `최근 저장: ${relativeTime(response.updatedAt)}${response.updatedBy ? ` · ${response.updatedBy}` : ''}`;
+  } else {
+    meta.textContent = instruction ? '아직 저장된 답변이 없어요.' : '';
+  }
+  $('#memberSubmitBtn').textContent = instruction ? '저장' : '역할 저장';
+
+  if (!dialog.open) dialog.showModal();
+  window.setTimeout(() => {
+    const roleInput = $('#memberRoleInput');
+    if (roleInput && !instruction) roleInput.focus();
+  }, 30);
+}
+
+async function handleMemberSubmit(event) {
+  event.preventDefault();
+  if (!state.backend) {
+    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
+    return;
+  }
+  const { memberId, instructionId } = state.memberDialog;
+  const member = getMemberById(memberId);
+  if (!member) {
+    $('#memberDialog').close();
+    showToast('이 멤버는 더 이상 없어요.', 'error');
+    return;
+  }
+
+  const roleInput = $('#memberRoleInput').value.trim().replace(/\s+/g, ' ').slice(0, 30);
+  const nextRole = roleInput || member.defaultRole;
+  const storedMeta = state.members && state.members[member.id] && typeof state.members[member.id] === 'object' ? state.members[member.id] : {};
+  const storedRole = typeof storedMeta.role === 'string' ? storedMeta.role.trim() : '';
+  const currentRole = storedRole || member.defaultRole;
+
+  try {
+    if (nextRole !== currentRole) {
+      await state.backend.updateMember(member.id, { role: nextRole });
+    }
+    if (instructionId) {
+      const statusInput = $('input[name="memberStatus"]:checked');
+      const status = statusInput && MEMBER_STATUS[statusInput.value] ? statusInput.value : 'idle';
+      const answer = $('#memberAnswerInput').value.trim().slice(0, MAX_ANSWER_LENGTH);
+      await state.backend.setResponse(instructionId, member.id, {
+        status,
+        answer,
+        updatedAt: state.backend.now(),
+        updatedBy: state.profile ? state.profile.name : '익명',
+      });
+    }
+    clearBackendFailure();
+    await recordActivity();
+    $('#memberDialog').close();
+    showToast(instructionId ? `${member.name} 슬롯을 저장했어요.` : '멤버 역할을 저장했어요.');
+  } catch (error) {
+    handleBackendError(error);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   AI 멤버 관리 (켜기/끄기 · 커스텀 멤버 추가/삭제)
+   -------------------------------------------------------------------------- */
+function renderManageList() {
+  const list = $('#manageMemberList');
+  if (!list) return;
+  const roster = getRoster();
+  list.replaceChildren(
+    ...roster.map((member) => {
+      const toggle = h('input', {
+        type: 'checkbox',
+        checked: member.enabled,
+        'aria-label': `${member.name} 사용`,
+        on: { change: (event) => toggleMemberEnabled(member.id, event.target.checked) },
+      });
+      return h(
+        'li',
+        { class: `manage-item${member.enabled ? '' : ' is-off'}`, style: memberStyle(member) },
+        h('span', { class: 'member-avatar sm', 'aria-hidden': 'true' }, member.emoji),
+        h(
+          'div',
+          { class: 'manage-info' },
+          h(
+            'div',
+            { class: 'manage-name-row' },
+            h('span', { class: 'manage-name' }, member.name),
+            h('span', { class: `mini-tag${member.custom ? ' custom' : ''}` }, member.custom ? '커스텀' : '기본'),
+            member.enabled ? null : h('span', { class: 'mini-tag' }, '꺼짐'),
+          ),
+          h('p', { class: 'manage-role' }, `${member.role} · ${member.enabled ? '지시 대상에 포함' : '지시 대상에서 제외'}`),
+        ),
+        h(
+          'label',
+          { class: 'switch', title: member.enabled ? '사용 중 · 눌러서 끄기' : '꺼짐 · 눌러서 켜기' },
+          toggle,
+          h('span', { class: 'switch-track' }, h('span', { class: 'switch-thumb' })),
+        ),
+        member.custom
+          ? h(
+              'button',
+              {
+                type: 'button',
+                class: 'icon-btn danger',
+                title: '커스텀 멤버 삭제',
+                'aria-label': `${member.name} 삭제`,
+                on: { click: () => confirmDeleteCustomMember(member) },
+              },
+              '🗑️',
+            )
+          : null,
+      );
+    }),
+  );
+}
+
+function openManageDialog() {
+  renderManageList();
+  const dialog = $('#manageDialog');
+  if (!dialog) return;
+  if (!dialog.open) dialog.showModal();
+  window.setTimeout(() => {
+    const nameInput = $('#newMemberName');
+    if (nameInput) nameInput.focus();
+  }, 30);
+}
+
+async function toggleMemberEnabled(memberId, enabled) {
+  if (!state.backend) {
+    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
+    return;
+  }
+  const member = getMemberById(memberId);
+  if (!member) return;
+  try {
+    await state.backend.updateMember(memberId, { enabled: Boolean(enabled) });
+    clearBackendFailure();
+    await recordActivity();
+    showToast(`${member.name} 멤버를 ${enabled ? '켰어요' : '껐어요'}.`);
+  } catch (error) {
+    handleBackendError(error);
+    renderManageList();
+  }
+}
+
+async function confirmDeleteCustomMember(member) {
+  if (!state.backend) return;
+  const ok = window.confirm(
+    `‘${member.name}’ 커스텀 멤버를 삭제할까요?\nAI 멤버 보드·지시 대상·비교 화면에서 사라져요.`,
+  );
+  if (!ok) return;
+  try {
+    await state.backend.deleteCustomMember(member.id);
+    clearBackendFailure();
+    await recordActivity();
+    showToast(`‘${member.name}’ 멤버를 삭제했어요.`);
+  } catch (error) {
+    handleBackendError(error);
+  }
+}
+
+async function handleAddMemberSubmit(event) {
+  event.preventDefault();
+  if (!state.backend) {
+    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
+    return;
+  }
+  const nameInput = $('#newMemberName');
+  const name = nameInput.value.trim().replace(/\s+/g, ' ').slice(0, 20);
+  if (!name) {
+    markInvalid(nameInput);
+    showToast('새 멤버 이름을 입력해 주세요.', 'error');
+    nameInput.focus();
+    return;
+  }
+  if (getRoster().length >= MAX_MEMBERS) {
+    showToast(`멤버는 최대 ${MAX_MEMBERS}개까지 둘 수 있어요.`, 'error');
+    return;
+  }
+  const emojiRaw = $('#newMemberEmoji').value.trim();
+  const emoji = emojiRaw ? Array.from(emojiRaw)[0] : '🤖';
+  const role = $('#newMemberRole').value.trim().replace(/\s+/g, ' ').slice(0, 30) || '커스텀 AI';
+
+  try {
+    await state.backend.addCustomMember({ name, emoji, role });
+    clearBackendFailure();
+    await recordActivity();
+    nameInput.value = '';
+    $('#newMemberEmoji').value = '';
+    $('#newMemberRole').value = '';
+    nameInput.classList.remove('is-invalid');
+    showToast(`‘${name}’ 멤버를 추가했어요.`);
   } catch (error) {
     handleBackendError(error);
   }
@@ -1510,9 +2213,9 @@ async function loadSampleData() {
    합동 메모 · 브리핑 피드
    -------------------------------------------------------------------------- */
 function noteList() {
-  return Object.values(state.notes || {}).filter(
-    (note) => note && typeof note === 'object' && typeof note.text === 'string' && note.text.trim(),
-  );
+  return Object.entries(state.notes || {})
+    .filter(([, note]) => note && typeof note === 'object' && typeof note.text === 'string' && note.text.trim())
+    .map(([id, note]) => ({ ...note, id }));
 }
 
 function sortNotes(notes) {
@@ -1527,7 +2230,6 @@ function renderNoteCard(note) {
     note.authorId === state.clientId ||
     note.authorId === 'sample' ||
     Boolean(myName && note.author === myName);
-
   const ts = Number(note.createdAt);
   const validTs = Number.isFinite(ts) && ts > 0;
 
@@ -1693,13 +2395,13 @@ function updateCharCount() {
 
 async function handleNoteSubmit(event) {
   event.preventDefault();
-  const textarea = $('#noteText');
-  const text = textarea.value.trim();
-
   if (!state.backend) {
     showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
     return;
   }
+  const textarea = $('#noteText');
+  const text = textarea.value.trim();
+
   if (!state.profile) {
     showToast('먼저 내 피클 프로필을 설정해 주세요.', 'error');
     openProfileDialog();
@@ -1729,6 +2431,105 @@ async function handleNoteSubmit(event) {
     textarea.value = '';
     updateCharCount();
     showToast(`${NOTE_KIND[kind].label}를 남겼어요.`);
+  } catch (error) {
+    handleBackendError(error);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   예시 데이터 (로컬 데모에서 둘러보기)
+   -------------------------------------------------------------------------- */
+async function loadSampleData() {
+  if (!state.backend) return;
+  const now = state.backend.now();
+  const minute = 60_000;
+  const active = getActiveRoster();
+  const targets = {};
+  for (const member of active) targets[member.id] = true;
+
+  const sampleInstruction = {
+    text: '이번 주 팀 회의를 위한 1페이지 브리핑 초안을 만들어 줘. 핵심 이슈 3가지와 다음 주 할 일을 포함해.',
+    targets,
+    createdBy: state.profile ? state.profile.name : '합동 비서실',
+    createdById: state.clientId,
+    createdAt: now - 8 * minute,
+  };
+
+  const answersByMember = {
+    pickle: {
+      status: 'done',
+      answer:
+        '핵심 이슈 1) 이번 주 마감 일정 정리\n2) 다음 주 회의 준비물 확인\n3) 공유 할 일 우선순위 조정\n\n다음 주 할 일: 월요일 브리핑 초안 공유, 수요일 진행 상황 점검.',
+      updatedBy: '피클',
+      updatedAt: now - 6 * minute,
+    },
+    gemini: {
+      status: 'done',
+      answer:
+        '관련 자료를 조사해 보니 이번 주 이슈는 일정 조율, 예산 확인, 산출물 공유 순으로 정리하면 좋아요. 참고할 만한 공식 안내 링크도 함께 정리해 두었습니다.',
+      updatedBy: '제미나이',
+      updatedAt: now - 5 * minute,
+    },
+    gpt: {
+      status: 'working',
+      answer: '',
+      updatedBy: '지피티',
+      updatedAt: now - 3 * minute,
+    },
+    claude: {
+      status: 'done',
+      answer:
+        '초안의 논리 흐름을 점검해 주세요. ‘핵심 이슈 → 근거 → 다음 할 일’ 순서로 세 줄씩만 정리하면 1페이지에 딱 맞습니다. 표현은 결론부터 쓰는 게 좋아요.',
+      updatedBy: '클로드',
+      updatedAt: now - 4 * minute,
+    },
+    perplexity: {
+      status: 'done',
+      answer:
+        '최신 자료 기준으로 확인한 결과, 이번 주 주요 키워드는 ‘일정 조율’, ‘예산 점검’, ‘산출물 공유’예요. 출처를 각 항목 옆에 짧게 적어 두면 브리핑이 더 신뢰감 있어 보입니다.',
+      updatedBy: '퍼플렉시티',
+      updatedAt: now - 2 * minute,
+    },
+    muse: {
+      status: 'idle',
+      answer: '',
+      updatedBy: '',
+      updatedAt: now - 8 * minute,
+    },
+  };
+
+  try {
+    const id = await state.backend.addInstruction(sampleInstruction);
+    for (const member of active) {
+      const sample = answersByMember[member.id] || {
+        status: 'idle',
+        answer: '',
+        updatedBy: '',
+        updatedAt: now - 8 * minute,
+      };
+      await state.backend.setResponse(id, member.id, sample);
+    }
+    await state.backend.addNote({
+      kind: 'notice',
+      text: '합동 비서실 사용법: 통합 지시창에 지시를 쓰고 대상 AI를 고른 뒤 ‘한 번에 지시하기’를 누르면 선택한 AI 슬롯에 동시에 배정돼요.',
+      author: '합동 비서실',
+      authorId: 'sample',
+      authorOwner: '',
+      createdAt: now - 12 * minute,
+    });
+    await state.backend.addNote({
+      kind: 'brief',
+      text: '각 AI 창에는 ‘지시문 복사’ 버튼으로 만든 지시문을 붙여넣고, 돌아온 답변을 ‘답변 작성’에 붙여넣으면 비교 화면에 나란히 모여요.',
+      author: '합동 비서실',
+      authorId: 'sample',
+      authorOwner: '',
+      createdAt: now - 10 * minute,
+    });
+    state.selectedInstructionId = id;
+    clearBackendFailure();
+    await recordActivity();
+    showToast('예시 지시와 답변을 채워 넣었어요.');
+    renderAll();
   } catch (error) {
     handleBackendError(error);
   }
@@ -1779,129 +2580,9 @@ async function handleProfileSubmit(event) {
   renderMyProfile();
   renderComposerAs();
   renderPresence();
-  renderTasks();
 
   await pushPresence();
   showToast('프로필을 저장했어요.');
-}
-
-/* --------------------------------------------------------------------------
-   할 일 다이얼로그
-   -------------------------------------------------------------------------- */
-function populateAssigneeDatalist(extraName) {
-  const datalist = $('#assigneeDatalist');
-  if (!datalist) return;
-  const names = new Set();
-  if (state.profile && state.profile.name) names.add(state.profile.name);
-  for (const entry of Object.values(state.presence || {})) {
-    if (entry && entry.name) names.add(entry.name);
-  }
-  if (extraName) names.add(extraName);
-  datalist.replaceChildren(
-    ...Array.from(names)
-      .sort((a, b) => a.localeCompare(b, 'ko'))
-      .map((name) => h('option', { value: name })),
-  );
-}
-
-function openTaskDialog(task = null) {
-  if (!state.profile) {
-    showToast('먼저 내 피클 프로필을 설정해 주세요.', 'error');
-    openProfileDialog();
-    return;
-  }
-  const dialog = $('#taskDialog');
-  if (!dialog) return;
-
-  state.editingTaskId = task ? task.id : null;
-  $('#taskDialogTitle').textContent = task ? '할 일 수정' : '새 할 일';
-  $('#taskDialogDesc').textContent = task
-    ? '내용을 고친 뒤 저장하면 이 방의 모든 피클에게 바로 반영돼요.'
-    : '이 방의 모든 피클이 함께 보고 처리할 일이에요.';
-  $('#taskSubmitBtn').textContent = task ? '저장하기' : '추가하기';
-  $('#taskId').value = task ? task.id : '';
-  $('#taskTitle').value = task && task.title ? task.title : '';
-  $('#taskDetail').value = task && task.detail ? task.detail : '';
-  $('#taskStatus').value = task && TASK_STATUS[task.status] ? task.status : 'requested';
-  $('#taskPriority').value = task && PRIORITY[task.priority] ? task.priority : 'normal';
-  $('#taskAssignee').value = task && task.assignee ? task.assignee : '';
-  populateAssigneeDatalist(task && task.assignee ? task.assignee : '');
-
-  if (!dialog.open) dialog.showModal();
-  window.setTimeout(() => {
-    const titleInput = $('#taskTitle');
-    if (titleInput) titleInput.focus();
-  }, 30);
-}
-
-async function handleTaskSubmit(event) {
-  event.preventDefault();
-  if (!state.backend) {
-    showToast('아직 연결 준비 중이에요. 잠시 후 다시 시도해 주세요.', 'error');
-    return;
-  }
-  const titleInput = $('#taskTitle');
-  const title = titleInput.value.trim();
-  if (!title) {
-    markInvalid(titleInput);
-    showToast('할 일 제목을 입력해 주세요.', 'error');
-    titleInput.focus();
-    return;
-  }
-  if (!state.profile) {
-    showToast('먼저 내 피클 프로필을 설정해 주세요.', 'error');
-    $('#taskDialog').close();
-    openProfileDialog();
-    return;
-  }
-
-  const statusValue = $('#taskStatus').value;
-  const priorityValue = $('#taskPriority').value;
-  const payload = {
-    title: title.slice(0, 80),
-    detail: $('#taskDetail').value.trim().slice(0, 300),
-    status: TASK_STATUS[statusValue] ? statusValue : 'requested',
-    priority: PRIORITY[priorityValue] ? priorityValue : 'normal',
-    assignee: $('#taskAssignee').value.trim().slice(0, 24),
-    updatedAt: state.backend.now(),
-  };
-
-  const dialog = $('#taskDialog');
-  const editingId = state.editingTaskId;
-
-  if (editingId) {
-    if (!state.tasks[editingId]) {
-      dialog.close();
-      showToast('이미 삭제된 할 일이라 저장할 수 없어요.', 'error');
-      renderTasks();
-      return;
-    }
-    try {
-      await state.backend.updateTask(editingId, payload);
-      clearBackendFailure();
-      await recordActivity();
-      dialog.close();
-      showToast('할 일을 수정했어요.');
-    } catch (error) {
-      handleBackendError(error);
-    }
-  } else {
-    const now = state.backend.now();
-    try {
-      await state.backend.addTask({
-        ...payload,
-        createdBy: state.profile.name,
-        createdById: state.clientId,
-        createdAt: now,
-      });
-      clearBackendFailure();
-      await recordActivity();
-      dialog.close();
-      showToast('할 일을 추가했어요.');
-    } catch (error) {
-      handleBackendError(error);
-    }
-  }
 }
 
 /* --------------------------------------------------------------------------
@@ -2034,7 +2715,7 @@ function openDbDialog() {
     summary.replaceChildren(
       h('strong', {}, '현재 상태: 로컬 데모 모드'),
       h('br'),
-      '이 브라우저(localStorage)에만 저장되고 있어요. Firebase Realtime Database를 연결하면 같은 방 코드를 쓰는 피클끼리 실시간으로 동기화돼요.',
+      '이 브라우저(localStorage)에만 저장되고 있어요. Firebase Realtime Database를 연결하면 같은 방 코드를 쓰는 피클끼리 지시·답변·메모가 실시간으로 동기화돼요.',
       h('br'),
       '방 코드: ',
       h('strong', {}, state.room),
@@ -2108,19 +2789,40 @@ function handleDisconnectDb() {
 function attachBackendSubscriptions() {
   const backend = state.backend;
   if (!backend) return;
-  backend.subscribeTasks((tasks) => {
-    state.tasks = tasks || {};
-    renderTasks();
+
+  backend.subscribeInstructions((instructions) => {
+    state.instructions = instructions || {};
+    renderMembers();
+    renderCompare();
+    renderHistory();
   });
+
+  backend.subscribeResponses((responses) => {
+    state.responses = responses || {};
+    renderMembers();
+    renderCompare();
+    renderHistory();
+  });
+
+  backend.subscribeMembers((members) => {
+    state.members = members || {};
+    renderMembers();
+    renderCompare();
+    renderTargetPicks();
+    const manageDialog = $('#manageDialog');
+    if (manageDialog && manageDialog.open) renderManageList();
+  });
+
   backend.subscribeNotes((notes) => {
     state.notes = notes || {};
     renderNotes();
   });
+
   backend.subscribePresence((presence) => {
     state.presence = presence || {};
     renderPresence();
-    renderTasks();
   });
+
   backend.subscribeConnection((connected) => {
     state.connected = Boolean(connected);
     if (backend.kind !== 'firebase') return;
@@ -2136,7 +2838,10 @@ function renderAll() {
   renderMyProfile();
   renderComposerAs();
   renderPresence();
-  renderTasks();
+  renderTargetPicks();
+  renderMembers();
+  renderCompare();
+  renderHistory();
   renderNotes();
 }
 
@@ -2151,29 +2856,42 @@ function bindEvents() {
   on('#openDbSettingsBtn', 'click', openDbDialog);
   on('#modeButton', 'click', openDbDialog);
   on('#roomButton', 'click', openRoomDialog);
-  on('#addTaskBtn', 'click', () => openTaskDialog());
+  on('#openManageBtn', 'click', openManageDialog);
 
   on('#profileForm', 'submit', handleProfileSubmit);
-  on('#taskForm', 'submit', handleTaskSubmit);
+  on('#memberForm', 'submit', handleMemberSubmit);
+  on('#broadcastForm', 'submit', handleBroadcastSubmit);
   on('#noteForm', 'submit', handleNoteSubmit);
   on('#roomForm', 'submit', handleRoomSubmit);
   on('#dbForm', 'submit', handleDbSubmit);
+  on('#addMemberForm', 'submit', handleAddMemberSubmit);
 
   on('#copyInviteBtn', 'click', copyInviteLink);
   on('#copyInviteBtn2', 'click', copyInviteLink);
   on('#disconnectDbBtn', 'click', handleDisconnectDb);
 
-  on('#taskSearch', 'input', (event) => {
-    state.filters.search = event.target.value;
-    renderTasks();
+  on('#copyMemberPromptDialogBtn', 'click', () => {
+    const { memberId, instructionId } = state.memberDialog;
+    if (memberId) copyMemberPrompt(memberId, instructionId);
   });
-  on('#priorityFilter', 'change', (event) => {
-    state.filters.priority = event.target.value;
-    renderTasks();
+
+  on('#selectAllTargets', 'change', (event) => {
+    const checked = event.target.checked;
+    for (const member of getActiveRoster()) state.targets[member.id] = checked;
+    const host = $('#targetPicks');
+    if (host) {
+      for (const input of $$('input[type="checkbox"]', host)) input.checked = checked;
+    }
+    syncTargetControls();
   });
-  on('#assigneeFilter', 'change', (event) => {
-    state.filters.assignee = event.target.value;
-    renderTasks();
+
+  on('#instructionText', 'input', updateInstructionCharCount);
+  on('#instructionText', 'keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      const form = $('#broadcastForm');
+      if (form && typeof form.requestSubmit === 'function') form.requestSubmit();
+    }
   });
 
   on('#noteText', 'input', updateCharCount);

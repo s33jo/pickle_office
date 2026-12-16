@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>합동 비서실 · Pickle Joint Office</title>
-  <meta name="description" content="피클들이 함께 쓰는 실시간 협업 공간 — 공유 할 일 보드, 합동 메모·브리핑 피드, 참여 피클 현황">
+  <meta name="description" content="피클 · 제미나이 · 지피티 · 클로드에게 한 번에 지시하고 답변을 나란히 비교하는 합동 사무실">
   <meta name="theme-color" content="#2f8f5b">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%92%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
@@ -54,102 +54,133 @@
   </div>
 
   <main id="main" class="layout">
-    <!-- 왼쪽: 내 프로필 + 참여 피클 현황 -->
-    <aside class="col-side" aria-label="내 프로필과 참여 피클">
-      <section class="card profile-card" aria-labelledby="myProfileTitle">
-        <div class="card-head">
-          <h2 id="myProfileTitle"><span aria-hidden="true">🥒</span> 내 피클</h2>
-          <button class="btn btn-ghost btn-xs" id="editProfileBtn" type="button">수정</button>
-        </div>
-        <div id="myProfileBody" class="profile-body"></div>
-        <div class="status-switch" id="myStatusSwitch" role="group" aria-label="내 상태 변경" hidden></div>
-      </section>
-
-      <section class="card presence-card" aria-labelledby="presenceTitle">
-        <div class="card-head">
-          <h2 id="presenceTitle"><span aria-hidden="true">👥</span> 참여 피클 현황</h2>
-          <span class="count-pill" id="presenceCount" title="현재 참여 중인 피클 수">0</span>
-        </div>
-        <p class="card-sub">지금 이 방에 들어와 활동 중인 피클이에요.</p>
-        <ul class="presence-list" id="presenceList" aria-live="polite"></ul>
-      </section>
-    </aside>
-
-    <!-- 가운데: 공유 할 일 보드 -->
-    <section class="card tasks-card" aria-labelledby="tasksTitle">
-      <div class="card-head card-head-wrap">
+    <!-- 1. AI 멤버 보드 (4개 AI) -->
+    <section class="members-board" aria-labelledby="membersTitle">
+      <div class="section-head">
         <div>
-          <h2 id="tasksTitle"><span aria-hidden="true">📋</span> 공유 할 일 보드</h2>
-          <p class="card-sub" id="taskSummary">할 일을 추가하면 이 방의 모든 피클에게 실시간으로 보여요.</p>
+          <h2 id="membersTitle"><span aria-hidden="true">🎯</span> AI 멤버 보드</h2>
+          <p class="section-sub">피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈에게 한 번에 지시하고, 지금 누가 어떤 지시를 받아 어디까지 답했는지 한눈에 봐요.</p>
         </div>
-        <button class="btn btn-primary" id="addTaskBtn" type="button"><span aria-hidden="true">＋</span> 할 일 추가</button>
-      </div>
-
-      <div class="task-filters">
-        <div class="segmented" role="tablist" aria-label="상태별 필터" id="statusTabs"></div>
-        <div class="filter-row">
-          <label class="search-box">
-            <span class="sr-only">할 일 검색</span>
-            <span class="search-icon" aria-hidden="true">🔍</span>
-            <input id="taskSearch" type="search" placeholder="할 일 검색…" autocomplete="off">
-          </label>
-          <label class="select-wrap">
-            <span class="sr-only">우선순위 필터</span>
-            <select id="priorityFilter" class="select-compact">
-              <option value="all">우선순위: 전체</option>
-              <option value="urgent">긴급</option>
-              <option value="normal">보통</option>
-              <option value="low">여유</option>
-            </select>
-          </label>
-          <label class="select-wrap">
-            <span class="sr-only">담당 피클 필터</span>
-            <select id="assigneeFilter" class="select-compact">
-              <option value="all">담당: 전체</option>
-            </select>
-          </label>
+        <div class="section-head-actions">
+          <span class="live-pill" title="실시간 동기화"><i class="dot" aria-hidden="true"></i> 실시간</span>
+          <button class="btn btn-ghost btn-sm" id="openManageBtn" type="button"><span aria-hidden="true">⚙️</span> 멤버 관리</button>
         </div>
       </div>
-
-      <ul class="task-list" id="taskList" aria-live="polite"></ul>
+      <div class="member-grid" id="memberGrid" aria-live="polite"></div>
     </section>
 
-    <!-- 오른쪽: 합동 메모 / 브리핑 피드 -->
-    <section class="card feed-card" aria-labelledby="feedTitle">
+    <!-- 2. 통합 지시창 + 오른쪽 사이드(내 프로필 / 참여 피클) -->
+    <div class="layout-row layout-row-top">
+      <section class="card broadcast-card" aria-labelledby="broadcastTitle">
+        <div class="card-head card-head-wrap">
+          <div>
+            <h2 id="broadcastTitle"><span aria-hidden="true">📢</span> 통합 지시창</h2>
+            <p class="card-sub">지시를 한 번만 입력하면 선택한 AI 모두의 슬롯에 동시에 업무가 배정돼요.</p>
+          </div>
+          <span class="composer-as" id="broadcastAs">프로필을 설정하면 보낸 사람 이름이 남아요</span>
+        </div>
+
+        <form class="broadcast-form" id="broadcastForm" novalidate>
+          <label class="sr-only" for="instructionText">지시 내용</label>
+          <textarea class="input instruction-input" id="instructionText" rows="5" maxlength="2000"
+            placeholder="예: 이번 주 팀 회의를 위한 1페이지 브리핑 초안을 만들어 줘. 핵심 이슈 3가지와 다음 주 할 일을 포함해."></textarea>
+
+          <div class="target-row">
+            <div class="target-picks" id="targetPicks" role="group" aria-label="지시 대상 AI"></div>
+            <label class="select-all">
+              <input type="checkbox" id="selectAllTargets" checked>
+              <span>전체 선택</span>
+            </label>
+          </div>
+
+          <div class="composer-bottom">
+            <span class="char-count" id="instructionCharCount">0 / 2000</span>
+            <button class="btn btn-primary" type="submit" id="broadcastSubmitBtn">6개 AI에게 한 번에 지시하기</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="side-stack" aria-label="내 프로필과 참여 피클">
+        <section class="card profile-card" aria-labelledby="myProfileTitle">
+          <div class="card-head">
+            <h2 id="myProfileTitle"><span aria-hidden="true">👤</span> 내 피클 프로필</h2>
+            <button class="btn btn-ghost btn-xs" id="editProfileBtn" type="button">수정</button>
+          </div>
+          <div id="myProfileBody" class="profile-body"></div>
+          <div class="status-switch" id="myStatusSwitch" role="group" aria-label="내 상태 변경" hidden></div>
+        </section>
+
+        <section class="card presence-card" aria-labelledby="presenceTitle">
+          <div class="card-head">
+            <h2 id="presenceTitle"><span aria-hidden="true">👥</span> 참여 피클 현황</h2>
+            <span class="count-pill" id="presenceCount" title="현재 접속 중인 피클 수">0</span>
+          </div>
+          <p class="card-sub">지금 이 사무실에 접속해 함께 쓰고 있는 피클(사람)이에요.</p>
+          <ul class="presence-list" id="presenceList" aria-live="polite"></ul>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 3. 실시간 비교 -->
+    <section class="card compare-card" id="compareCard" aria-labelledby="compareTitle">
       <div class="card-head card-head-wrap">
         <div>
-          <h2 id="feedTitle"><span aria-hidden="true">💬</span> 합동 메모 · 브리핑</h2>
-          <p class="card-sub">전달사항, 공지, 짧은 코멘트를 실시간으로 나눠요.</p>
+          <h2 id="compareTitle"><span aria-hidden="true">⚖️</span> 실시간 비교</h2>
+          <p class="card-sub">같은 지시에 대해 4개 AI가 남긴 답변을 나란히 비교해요. 지시문을 복사해 각 AI 창에 붙여넣고, 결과를 이 보드에 다시 모아 보세요.</p>
         </div>
+        <span class="count-pill" id="compareProgress" title="답변 완료 / 대상 AI 수">0/6</span>
       </div>
-
-      <form class="note-composer" id="noteForm" novalidate>
-        <div class="composer-top">
-          <label class="kind-select-wrap">
-            <span class="sr-only">글 종류</span>
-            <select id="noteKind" class="select-compact">
-              <option value="memo">메모</option>
-              <option value="notice">공지</option>
-              <option value="brief">브리핑</option>
-            </select>
-          </label>
-          <span class="composer-as" id="composerAs">프로필을 설정하면 내 이름으로 남겨져요</span>
-        </div>
-        <label class="sr-only" for="noteText">메모 내용</label>
-        <textarea id="noteText" rows="3" maxlength="1000" placeholder="공유할 메모나 브리핑을 입력해 주세요 (Ctrl/⌘ + Enter로 등록)"></textarea>
-        <div class="composer-bottom">
-          <span class="char-count" id="noteCharCount">0 / 1000</span>
-          <button class="btn btn-primary btn-sm" type="submit" id="noteSubmitBtn">남기기</button>
-        </div>
-      </form>
-
-      <div class="segmented segmented-sm" id="feedFilter" role="tablist" aria-label="피드 종류 필터"></div>
-      <ul class="note-list" id="noteList" aria-live="polite"></ul>
+      <div id="compareInstruction" class="compare-instruction"></div>
+      <div id="compareGrid" class="compare-grid" aria-live="polite"></div>
     </section>
+
+    <!-- 4. 지시 기록 + 합동 메모 피드 -->
+    <div class="layout-row layout-row-bottom">
+      <section class="card history-card" aria-labelledby="historyTitle">
+        <div class="card-head">
+          <h2 id="historyTitle"><span aria-hidden="true">🗂️</span> 지시 기록</h2>
+          <span class="count-pill" id="historyCount">0</span>
+        </div>
+        <p class="card-sub">지시를 누르면 위 비교 화면에서 다시 볼 수 있어요.</p>
+        <ul class="history-list" id="historyList" aria-live="polite"></ul>
+      </section>
+
+      <section class="card feed-card" aria-labelledby="feedTitle">
+        <div class="card-head card-head-wrap">
+          <div>
+            <h2 id="feedTitle"><span aria-hidden="true">💬</span> 합동 메모 · 브리핑</h2>
+            <p class="card-sub">전달사항, 공지, 짧은 코멘트를 실시간으로 나눠요.</p>
+          </div>
+        </div>
+
+        <form class="note-composer" id="noteForm" novalidate>
+          <div class="composer-top">
+            <label class="kind-select-wrap">
+              <span class="sr-only">글 종류</span>
+              <select id="noteKind" class="select-compact">
+                <option value="memo">메모</option>
+                <option value="notice">공지</option>
+                <option value="brief">브리핑</option>
+              </select>
+            </label>
+            <span class="composer-as" id="noteComposerAs">프로필을 설정하면 내 이름으로 남겨져요</span>
+          </div>
+          <label class="sr-only" for="noteText">메모 내용</label>
+          <textarea id="noteText" rows="3" maxlength="1000" placeholder="공유할 메모나 브리핑을 입력해 주세요 (Ctrl/⌘ + Enter로 등록)"></textarea>
+          <div class="composer-bottom">
+            <span class="char-count" id="noteCharCount">0 / 1000</span>
+            <button class="btn btn-primary btn-sm" type="submit" id="noteSubmitBtn">남기기</button>
+          </div>
+        </form>
+
+        <div class="segmented segmented-sm" id="feedFilter" role="tablist" aria-label="피드 종류 필터"></div>
+        <ul class="note-list" id="noteList" aria-live="polite"></ul>
+      </section>
+    </div>
   </main>
 
   <footer class="footer">
-    <p><strong>합동 비서실</strong> · Pickle Joint Office — 브라우저에서 바로 쓰는 실시간 협업 보드</p>
+    <p><strong>합동 비서실</strong> · Pickle Joint Office — 한 번의 지시를 네 개의 AI와 함께</p>
   </footer>
 
   <!-- 내 프로필 설정 -->
@@ -158,7 +189,7 @@
       <div class="dialog-head">
         <div>
           <h2 class="dialog-title" id="profileDialogTitle">내 피클 프로필</h2>
-          <p class="dialog-desc">이 브라우저에만 저장돼요. 이 방의 참여 현황과 할 일·메모 작성자 이름으로 다른 피클에게 보여요.</p>
+          <p class="dialog-desc">이 브라우저에만 저장돼요. 이 사무실에서 지시와 메모를 보낸 사람 이름, 참여 현황에 표시되는 이름으로 쓰여요.</p>
         </div>
         <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
       </div>
@@ -205,58 +236,58 @@
     </form>
   </dialog>
 
-  <!-- 할 일 추가 / 수정 -->
-  <dialog id="taskDialog" class="dialog" aria-labelledby="taskDialogTitle">
-    <form class="dialog-inner" id="taskForm" novalidate>
+  <!-- AI 멤버 슬롯: 역할 · 상태 · 답변 작성 -->
+  <dialog id="memberDialog" class="dialog wide" aria-labelledby="memberDialogTitle">
+    <form class="dialog-inner" id="memberForm" novalidate>
       <div class="dialog-head">
-        <div>
-          <h2 class="dialog-title" id="taskDialogTitle">새 할 일</h2>
-          <p class="dialog-desc" id="taskDialogDesc">이 방의 모든 피클이 함께 보고 처리할 일이에요.</p>
+        <div class="member-dialog-title">
+          <span class="member-avatar sm" id="memberDialogEmoji" aria-hidden="true">🥒</span>
+          <div>
+            <h2 class="dialog-title" id="memberDialogTitle">피클 슬롯</h2>
+            <p class="dialog-desc">상태를 바꾸고, AI가 돌려준 답변을 이 슬롯에 남겨 주세요. 저장하면 같은 방의 모든 피클에게 바로 보여요.</p>
+          </div>
         </div>
         <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
       </div>
 
-      <input type="hidden" id="taskId">
+      <div class="member-instruction-box" id="memberDialogInstruction"></div>
 
       <div class="field">
-        <label for="taskTitle">할 일 제목 <span class="req" aria-hidden="true">*</span></label>
-        <input class="input" id="taskTitle" name="title" type="text" maxlength="80" placeholder="예: 금요일 브리핑 자료 정리" autocomplete="off" required>
+        <label for="memberRoleInput">담당 역할</label>
+        <input class="input" id="memberRoleInput" type="text" maxlength="30" placeholder="예: 리서치 · 정보 조사" autocomplete="off">
+        <p class="hint">멤버 보드와 비교 화면에 이 역할이 표시돼요.</p>
       </div>
 
-      <div class="field">
-        <label for="taskDetail">설명 <span class="optional">(선택)</span></label>
-        <textarea class="input" id="taskDetail" name="detail" rows="3" maxlength="300" placeholder="필요한 내용이나 참고 사항을 적어 주세요"></textarea>
-      </div>
-
-      <div class="form-row">
-        <div class="field">
-          <label for="taskStatus">상태</label>
-          <select class="input" id="taskStatus" name="status">
-            <option value="requested">요청됨</option>
-            <option value="in_progress">진행중</option>
-            <option value="done">완료</option>
-          </select>
+      <fieldset class="field fieldset-reset">
+        <legend class="field-label">이 슬롯의 상태</legend>
+        <div class="radio-pills">
+          <label class="radio-pill">
+            <input type="radio" name="memberStatus" value="idle" checked>
+            <span class="radio-pill-face mstatus-idle"><i class="dot" aria-hidden="true"></i>대기중</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="memberStatus" value="working">
+            <span class="radio-pill-face mstatus-working"><i class="dot" aria-hidden="true"></i>작업중</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="memberStatus" value="done">
+            <span class="radio-pill-face mstatus-done"><i class="dot" aria-hidden="true"></i>답변완료</span>
+          </label>
         </div>
-        <div class="field">
-          <label for="taskPriority">우선순위</label>
-          <select class="input" id="taskPriority" name="priority">
-            <option value="urgent">긴급</option>
-            <option value="normal" selected>보통</option>
-            <option value="low">여유</option>
-          </select>
-        </div>
-      </div>
+      </fieldset>
 
       <div class="field">
-        <label for="taskAssignee">담당 피클</label>
-        <input class="input" id="taskAssignee" name="assignee" type="text" maxlength="24" list="assigneeDatalist" placeholder="참여 피클을 고르거나 이름을 입력하세요" autocomplete="off">
-        <datalist id="assigneeDatalist"></datalist>
-        <p class="hint">비워 두면 ‘담당 미지정’으로 표시돼요.</p>
+        <label for="memberAnswerInput">답변 / 결과</label>
+        <textarea class="input" id="memberAnswerInput" rows="6" maxlength="4000" placeholder="AI가 답한 내용을 붙여넣으세요. (최대 4000자)"></textarea>
+        <p class="hint" id="memberDialogHint">AI 창에서 받은 답변을 그대로 붙여넣어도 좋아요.</p>
       </div>
+
+      <p class="member-dialog-meta" id="memberDialogMeta"></p>
 
       <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost left" id="copyMemberPromptDialogBtn">📋 이 AI용 지시문 복사</button>
         <button type="button" class="btn btn-ghost" data-close-dialog>취소</button>
-        <button type="submit" class="btn btn-primary" id="taskSubmitBtn">추가하기</button>
+        <button type="submit" class="btn btn-primary" id="memberSubmitBtn">저장</button>
       </div>
     </form>
   </dialog>
@@ -267,7 +298,7 @@
       <div class="dialog-head">
         <div>
           <h2 class="dialog-title" id="roomDialogTitle">방 코드 · 초대 링크</h2>
-          <p class="dialog-desc">같은 방 코드를 쓰는 피클끼리 할 일과 메모가 실시간으로 공유돼요.</p>
+          <p class="dialog-desc">같은 방 코드를 쓰는 피클끼리 지시·답변·메모가 실시간으로 공유돼요.</p>
         </div>
         <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
       </div>
@@ -302,7 +333,7 @@
       <div class="dialog-head">
         <div>
           <h2 class="dialog-title" id="dbDialogTitle">실시간 DB 연결 설정</h2>
-          <p class="dialog-desc">Firebase Realtime Database를 연결하면 다른 기기·피클과 실시간으로 동기화돼요. 연결 전에는 이 브라우저에만 저장되는 <strong>로컬 데모 모드</strong>로 동작해요.</p>
+          <p class="dialog-desc">Firebase Realtime Database를 연결하면 다른 기기·피클과 지시·답변·메모가 실시간으로 동기화돼요. 연결 전에는 이 브라우저에만 저장되는 <strong>로컬 데모 모드</strong>로 동작해요.</p>
         </div>
         <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
       </div>
@@ -324,6 +355,48 @@
         <button type="submit" class="btn btn-primary" id="dbSubmitBtn">연결하고 저장</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- AI 멤버 관리 (켜기/끄기 · 커스텀 멤버 추가) -->
+  <dialog id="manageDialog" class="dialog wide" aria-labelledby="manageDialogTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <h2 class="dialog-title" id="manageDialogTitle">AI 멤버 관리</h2>
+          <p class="dialog-desc">함께 지시할 AI 멤버를 켜고 끄거나, 나만의 커스텀 AI를 추가할 수 있어요. 설정은 이 방의 모든 피클에게 공유돼요.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
+      </div>
+
+      <ul class="manage-list" id="manageMemberList"></ul>
+
+      <div class="divider" role="separator"></div>
+
+      <form class="add-member-form" id="addMemberForm" novalidate>
+        <h3 class="add-member-title"><span aria-hidden="true">＋</span> 커스텀 AI 멤버 추가</h3>
+        <div class="form-row add-member-row">
+          <div class="field">
+            <label for="newMemberName">이름 <span class="req" aria-hidden="true">*</span></label>
+            <input class="input" id="newMemberName" type="text" maxlength="20" placeholder="예: 그록" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="newMemberEmoji">이모지</label>
+            <input class="input" id="newMemberEmoji" type="text" maxlength="4" placeholder="🤖" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label for="newMemberRole">담당 역할 <span class="optional">(선택)</span></label>
+          <input class="input" id="newMemberRole" type="text" maxlength="30" placeholder="예: 유머 · 아이디어 발굴" autocomplete="off">
+        </div>
+        <div class="dialog-actions">
+          <button type="submit" class="btn btn-primary" id="addMemberSubmitBtn">멤버 추가</button>
+        </div>
+      </form>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>닫기</button>
+      </div>
+    </div>
   </dialog>
 
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
