@@ -10,7 +10,29 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <link rel="stylesheet" href="styles.css?v=20261216h">
+  <script>
+    /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
+    (function () {
+      window.__pickleErrors = [];
+      window.addEventListener('error', function (event) {
+        window.__pickleErrors.push('error: ' + (event.message || '') + ' @ ' + (event.filename || '') + ':' + (event.lineno || 0));
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        var reason = event.reason && event.reason.message ? event.reason.message : String(event.reason);
+        window.__pickleErrors.push('rejection: ' + reason);
+      });
+      var originalError = console.error.bind(console);
+      console.error = function () {
+        try {
+          window.__pickleErrors.push('console.error: ' + Array.prototype.map.call(arguments, function (item) {
+            return item && item.message ? item.message : String(item);
+          }).join(' '));
+        } catch (err) { /* ignore */ }
+        originalError.apply(null, arguments);
+      };
+    })();
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -466,7 +488,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261216g"></script>
-  <script type="module" src="app.js?v=20261216g"></script>
+  <script type="module" src="scene.js?v=20261216h"></script>
+  <script type="module" src="app.js?v=20261216h"></script>
 </body>
 </html>
