@@ -56,7 +56,7 @@
 - 중계 서버: `https://pickle-office.window0161.workers.dev` (코드: `worker/src/index.js`, 배포: Cloudflare `pickle-office`)
   - `GET` → `{ ok, geminiConfigured, groqConfigured, providers }`
   - `POST { "prompt": "...", "provider": "gemini" | "groq" }` → `{ ok, answer }`
-  - 그록 모델은 `llama-3.3-70b-versatile`, 무료 한도(429)·모델 없음(404)이면 `llama-3.1-8b-instant`로 한 번 더 시도해요.
+  - 그록은 계정에서 실제로 쓸 수 있는 모델을 자동으로 골라요(`openai/gpt-oss-120b` · `qwen` · `llama-3.3-70b-versatile` 순서로 시도 → 다 안 되면 `/v1/models`에서 사용 가능한 채팅 모델을 찾아 씀). 무료 한도(429)·모델 없음(404)·종료된 모델(400)이면 다음 모델로 자동 재시도해요.
 - 키는 Cloudflare **Settings → Variables and Secrets**의 `GEMINI_API_KEY` · `GROQ_API_KEY`에만 있어요. 소스 코드·저장소에는 키가 들어가지 않아요.
 
 ---
