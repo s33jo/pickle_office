@@ -1177,6 +1177,9 @@ function buildForest() {
     flyPlaced += 1;
   }
   const flyGeo = new THREE.BufferGeometry();
+  for (let i = flyPlaced; i < flyCount; i += 1) {
+    positions[i * 3 + 1] = -260; // 사용하지 않는 포인트는 화면 밖으로
+  }
   flyGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   fireflyMat = new THREE.PointsMaterial({
     map: glowTex,
