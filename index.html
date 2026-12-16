@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261216c">
+  <link rel="stylesheet" href="styles.css?v=20261216d">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -507,13 +507,19 @@
     </div>
   </dialog>
 
+  <!-- 맨 위로 (3D 뷰로) 떠 있는 버튼 -->
+  <button class="to-top" id="toTopBtn" type="button" aria-label="맨 위로 · 3D 뷰로 이동" title="맨 위로 · 3D 뷰로" aria-hidden="true" tabindex="-1">
+    <span class="to-top-icon" aria-hidden="true">▲</span>
+    <span class="to-top-label">맨 위로</span>
+  </button>
+
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
 
   <noscript>
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261216z"></script>
-  <script type="module" src="app.js?v=20261216b"></script>
+  <script type="module" src="scene.js?v=20261216d"></script>
+  <script type="module" src="app.js?v=20261216d"></script>
 </body>
 </html>

@@ -1663,7 +1663,8 @@ function renderMembers() {
             on: {
               click: (event) => {
                 event.stopPropagation();
-                selectMemberFromStrip(member.id);
+                focusSceneMember(member.id);
+                renderMembers();
               },
             },
           },
@@ -1766,14 +1767,17 @@ function applySceneSelectionHighlight(id) {
   }
 }
 
-function focusSceneMember(memberId) {
+function focusSceneMember(memberId, options) {
+  const opts = options || {};
   const member = getMemberById(memberId);
   if (!member) return;
   state.sceneSelectedMemberId = memberId;
   applySceneSelectionHighlight(memberId);
   if (window.PickleOfficeScene && typeof window.PickleOfficeScene.setView === 'function') {
-    window.PickleOfficeScene.setView(`member:${memberId}`);
+    // 앱이 직접 카메라를 옮길 때는 씬이 다시 이벤트를 쏘지 않게 조용히 보낸다
+    window.PickleOfficeScene.setView(`member:${memberId}`, { silent: true });
   }
+  if (opts.scrollToStage === false) return;
   const stage = $('#scene-stage');
   if (stage && typeof stage.scrollIntoView === 'function') {
     const rect = stage.getBoundingClientRect();
@@ -1781,6 +1785,42 @@ function focusSceneMember(memberId) {
       stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
+}
+
+/* 답변 비교 보드에서 이 AI의 카드로 이동하며 강조 펄스를 준다 */
+function compareSlotFor(memberId) {
+  const grid = $('#compareGrid');
+  if (!grid) return null;
+  for (const slot of $$('.compare-slot', grid)) {
+    if (slot.dataset.memberId === memberId) return slot;
+  }
+  return null;
+}
+
+function highlightCompareSlot(slot) {
+  if (!slot) return;
+  slot.classList.remove('is-jump-pulse');
+  // 애니메이션을 다시 시작하려고 레이아웃을 한 번 강제로 계산한다
+  void slot.offsetWidth;
+  slot.classList.add('is-jump-pulse');
+  window.setTimeout(() => slot.classList.remove('is-jump-pulse'), 2600);
+}
+
+function scrollToCompareSlot(memberId) {
+  const run = () => {
+    const board = $('#compareCard');
+    if (!board) return;
+    const slot = compareSlotFor(memberId);
+    const target = slot || board;
+    try {
+      target.scrollIntoView({ behavior: 'smooth', block: slot ? 'center' : 'start' });
+    } catch (error) {
+      target.scrollIntoView();
+    }
+    if (slot) highlightCompareSlot(slot);
+  };
+  // renderCompare()가 그리드를 다시 만든 다음 프레임에 이동한다
+  window.requestAnimationFrame(() => window.requestAnimationFrame(run));
 }
 
 function focusCompareOnMember(memberId) {
@@ -1811,21 +1851,24 @@ function selectMemberFromStrip(memberId) {
   const member = getMemberById(memberId);
   if (!member) return;
   focusCompareOnMember(memberId);
-  focusSceneMember(memberId);
+  focusSceneMember(memberId, { scrollToStage: false });
   renderMembers();
   renderCompare();
   renderHistory();
+  scrollToCompareSlot(memberId);
 }
 
 window.addEventListener('pickle-office:scene-select', (event) => {
-  const id = event && event.detail && event.detail.id ? String(event.detail.id) : null;
+  const detail = event && event.detail ? event.detail : {};
+  const id = detail.id ? String(detail.id) : null;
   state.sceneSelectedMemberId = id;
   applySceneSelectionHighlight(id);
-  if (id) {
-    focusCompareOnMember(id);
-    renderMembers();
-    renderCompare();
-  }
+  if (!id) return;
+  focusCompareOnMember(id);
+  renderMembers();
+  renderCompare();
+  // 3D 명판을 직접 누른 경우에만 답변 카드로 내려간다 (하단 카메라 필은 3D에 머문다)
+  if (detail.scroll === true) scrollToCompareSlot(id);
 });
 
 window.addEventListener('pickle-office:scene-ready', () => {
@@ -3278,6 +3321,46 @@ function renderAll() {
   renderNotes();
 }
 
+/* 3D 히어로를 지나면 나타나는 '맨 위로' 버튼 */
+function initBackToTop() {
+  const btn = $('#toTopBtn');
+  if (!btn) return;
+  let ticking = false;
+
+  const update = () => {
+    ticking = false;
+    const y = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+    const stage = $('#scene-stage');
+    const threshold = Math.max(180, stage ? stage.offsetHeight * 0.5 : 260);
+    const show = y > threshold;
+    if (btn.classList.contains('is-visible') === show) return;
+    btn.classList.toggle('is-visible', show);
+    btn.setAttribute('aria-hidden', show ? 'false' : 'true');
+    btn.tabIndex = show ? 0 : -1;
+  };
+
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(update);
+  };
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  btn.addEventListener('click', () => {
+    try {
+      btn.blur();
+    } catch (error) {
+      /* ignore */
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (window.PickleOfficeScene && typeof window.PickleOfficeScene.setView === 'function') {
+      window.PickleOfficeScene.setView('overview', { silent: true });
+    }
+  });
+  update();
+}
+
 function bindEvents() {
   const on = (selector, eventName, handler) => {
     const node = $(selector);
@@ -3311,6 +3394,8 @@ function bindEvents() {
     const main = $('#main');
     if (main && typeof main.scrollIntoView === 'function') main.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+
+  initBackToTop();
 
   on('#profileForm', 'submit', handleProfileSubmit);
   on('#memberForm', 'submit', handleMemberSubmit);
