@@ -3718,12 +3718,12 @@ textarea.input,
 .member-avatar,
 .slot-avatar {
   background:
-    radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 62%),
-    radial-gradient(circle at 50% 50%, #1a323a 0%, #102329 66%, #0a1a1f 100%);
-  border: 1px solid color-mix(in srgb, var(--member-color, #34d399) 72%, #e8d49e);
+    radial-gradient(circle at 50% 16%, #fffdf6 0%, #f2ecdc 62%, #e2d8c1 100%);
+  border: 1px solid color-mix(in srgb, var(--member-color, #34d399) 62%, #c8a253);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 0 20px -8px var(--member-color, #34d399);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 0 20px -9px var(--member-color, #34d399),
+    0 6px 14px -10px rgba(0, 0, 0, 0.9);
 }
 .member-role,
 .slot-role {
