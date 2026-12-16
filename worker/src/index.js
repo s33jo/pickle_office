@@ -31,20 +31,20 @@ const GEMINI_SYSTEM_INSTRUCTION =
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_REFERER = "https://s33jo.github.io";
 const OPENROUTER_TITLE = "Pickle Office";
-/* 빠른 모델을 앞에 둔다. 전부 ':free' 이며 호출 직전에 한 번 더 검사한다. */
+/* 품질이 괜찮은 모델을 앞에 두되, 답한 적 있는 모델의 실제 응답 시간에 따라 스스로 순서를 바꾼다 */
 const OPENROUTER_FREE_MODELS = [
+  "z-ai/glm-5.3:free",
   "nvidia/nemotron-3.5-lightning:free",
   "google/gemma-4-26b-a4b-it:free",
-  "liquid/lfm-3-1.7b:free",
-  "z-ai/glm-5.3:free",
-  "recursive/flint-v1.1:free",
   "google/gemma-4-31b-it:free",
-  "nvidia/nemotron-3.5-super-vl:free",
   "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "recursive/flint-v1.1:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "liquid/lfm-3-1.7b:free", // 1.7B — 품질이 낮아 맨 마지막
 ];
-/* 한 모델이 오래 붙잡지 않게: 시도당 18초, 한 번의 요청 전체 45초 */
-const OPENROUTER_ATTEMPT_TIMEOUT_MS = 18_000;
-const OPENROUTER_TOTAL_BUDGET_MS = 45_000;
+/* 한 모델이 오래 붙잡지 않게: 시도당 22초, 한 번의 요청 전체 48초 */
+const OPENROUTER_ATTEMPT_TIMEOUT_MS = 22_000;
+const OPENROUTER_TOTAL_BUDGET_MS = 48_000;
 const OPENROUTER_MAX_TOKENS = 2_048;
 
 /* 이번 isolate 에서 실제로 답한 무료 모델을 기억해 다음 호출에서 먼저 시도한다 */
@@ -121,6 +121,8 @@ async function callOpenRouter(env, prompt, model, timeoutMs) {
         model,
         temperature: 0.6,
         max_tokens: OPENROUTER_MAX_TOKENS,
+        // 추론 모델이 본문 없이 생각만 하다 끝나는 일을 줄인다(지원 모델만 반영됨)
+        reasoning: { effort: "low" },
         messages: [
           { role: "system", content: OPENROUTER_SYSTEM_PROMPT },
           { role: "user", content: prompt },
@@ -202,6 +204,13 @@ async function answerWithOpenRouter(env, prompt, options) {
     }
     const ms = Date.now() - startedAt;
     const data = result.data;
+    if (!data) {
+      attempts.push({ model, status: result.status, ms, error: "본문을 읽지 못했어요(시간 초과일 수 있어요)" });
+      noteOpenRouterResult(model, false, ms);
+      lastError = "본문을 읽지 못했어요";
+      lastStatus = 504;
+      return null;
+    }
     if (result.ok && data) {
       const message = data.choices && data.choices[0] && data.choices[0].message;
       const answer = openRouterMessageText(message);
