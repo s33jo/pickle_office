@@ -2450,7 +2450,7 @@ function buildWatchDisplay(member) {
   });
   const doneHalo = new THREE.Sprite(doneHaloMat);
   doneHalo.position.set(0, 0.16, -0.02);
-  doneHalo.scale.set(1.25, 0.95, 1);
+  doneHalo.scale.set(1.55, 1.15, 1);
   group.add(doneHalo);
 
   // 책상 앞 명판
@@ -2985,7 +2985,7 @@ function updateSceneAnimations(dt, t) {
         display.doneRing.material.opacity = desk.doneMix * (0.55 + 0.22 * pulse);
       }
       if (display.doneHalo) {
-        display.doneHalo.material.opacity = desk.doneMix * (0.3 + 0.12 * pulse);
+        display.doneHalo.material.opacity = desk.doneMix * (0.34 + 0.14 * pulse);
       }
     }
   }
