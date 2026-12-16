@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261216j">
+  <link rel="stylesheet" href="styles.css?v=20261216k">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -107,6 +107,12 @@
       <span class="scene-hint-item">✨ AI 책상을 눌러 집중 보기</span>
     </div>
     <div class="scene-fallback" id="sceneFallback" hidden>3D 장면을 불러오는 중…</div>
+    <div class="scene-time" id="sceneTimeModes" role="group" aria-label="3D 조명 시간대 (서울 기준)">
+      <button class="time-pill is-active" type="button" data-time-mode="auto" aria-pressed="true" title="서울 실제 시간에 맞춰 낮·노을·야경이 자동으로 바뀌어요">자동(서울)<span class="time-pill-clock" id="seoulClockLabel">--:--</span></button>
+      <button class="time-pill" type="button" data-time-mode="day" aria-pressed="false" title="한낮 햇살 미리보기">낮</button>
+      <button class="time-pill" type="button" data-time-mode="sunset" aria-pressed="false" title="노을 미리보기">노을</button>
+      <button class="time-pill" type="button" data-time-mode="night" aria-pressed="false" title="야경 미리보기">야경</button>
+    </div>
     <nav class="camera-bar" id="cameraBar" aria-label="3D 카메라 시점 선택">
       <button class="cam-pill is-active" type="button" data-view="overview" aria-pressed="true">전체 뷰</button>
       <button class="cam-pill" type="button" data-view="city" aria-pressed="false">시티뷰</button>
@@ -137,6 +143,12 @@
       </div>
 
       <form class="broadcast-form command-form" id="broadcastForm" novalidate>
+        <div class="prompt-chips" id="promptChips" role="group" aria-label="빠른 질문 템플릿">
+          <button type="button" class="prompt-chip" data-prompt="stock"><span aria-hidden="true">📊</span> 종목·차트 분석</button>
+          <button type="button" class="prompt-chip" data-prompt="compare"><span aria-hidden="true">⚖️</span> 장단점 3줄 비교</button>
+          <button type="button" class="prompt-chip" data-prompt="idea"><span aria-hidden="true">💡</span> 아이디어 회의</button>
+          <button type="button" class="prompt-chip" data-prompt="todo"><span aria-hidden="true">📅</span> 할 일·일정 정리</button>
+        </div>
         <label class="sr-only" for="instructionText">지시 내용</label>
         <textarea class="input instruction-input command-input" id="instructionText" rows="3" maxlength="2000"
           placeholder="예: 이번 주 팀 회의를 위한 1페이지 브리핑 초안을 만들어 줘. 핵심 이슈 3가지와 다음 주 할 일을 포함해."></textarea>
@@ -189,9 +201,10 @@
         <div class="compare-tools">
           <span class="count-pill" id="compareProgress" title="답변 완료 / 대상 AI 수">0/6</span>
           <div class="segmented segmented-sm compare-filter" id="compareFilter" role="tablist" aria-label="답변 보기 필터">
-            <button class="seg-btn" type="button" role="tab" data-compare-filter="all" aria-selected="true">전체 비교</button>
-            <button class="seg-btn" type="button" role="tab" data-compare-filter="answered" aria-selected="false">답변 있는 AI만</button>
+            <button class="seg-btn" type="button" role="tab" data-compare-filter="all" aria-selected="true">전체 비교<span class="seg-count" id="compareAllCount">0</span></button>
+            <button class="seg-btn" type="button" role="tab" data-compare-filter="answered" aria-selected="false">답변 있는 AI만<span class="seg-count" id="compareAnsweredCount">0</span></button>
           </div>
+          <button class="btn btn-ghost btn-sm compare-copy-btn" id="copyAnswersBtn" type="button" title="이 지시에 도착한 답변만 이름과 함께 모아 복사해요" disabled><span aria-hidden="true">📋</span> 답변만 모아 복사</button>
           <button class="btn btn-ghost btn-sm compare-large-btn" id="compareLargeBtn" type="button" aria-pressed="false" title="답변 글자를 더 크게 보기"><span aria-hidden="true">🔍</span> 크게 보기</button>
         </div>
       </div>
@@ -199,6 +212,16 @@
       <div class="compare-tabs-wrap">
         <span class="compare-tabs-label">최근 지시</span>
         <div class="compare-tabs" id="compareTabs" role="tablist" aria-label="최근 지시 선택"></div>
+      </div>
+
+      <div class="send-status" id="sendStatus" hidden aria-live="polite">
+        <span class="send-status-dot" aria-hidden="true"></span>
+        <div class="send-status-body">
+          <span class="send-status-text" id="sendStatusText">✨ 질문 전송됨 · 답변 기다리는 중</span>
+          <span class="send-status-track" aria-hidden="true"><i class="send-status-fill" id="sendStatusFill"></i></span>
+        </div>
+        <button class="btn btn-xs send-status-jump" id="sendStatusJumpBtn" type="button" hidden>새 답변 바로 보기</button>
+        <button class="send-status-close" id="sendStatusCloseBtn" type="button" aria-label="전송 상태 닫기">✕</button>
       </div>
 
       <div id="compareInstruction" class="compare-instruction"></div>
@@ -519,7 +542,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261216j"></script>
-  <script type="module" src="app.js?v=20261216j"></script>
+  <script type="module" src="scene.js?v=20261216k"></script>
+  <script type="module" src="app.js?v=20261216k"></script>
 </body>
 </html>

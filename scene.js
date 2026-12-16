@@ -104,6 +104,327 @@ let reduceMotionQuery = null;
 let costarLights = []; // 장식 조명 애니메이션용
 
 /* --------------------------------------------------------------------------
+   서울 시간대 조명 (자동 · 낮 · 노을 · 야경)
+   - 하늘·안개·별·도시 창문·환경광·노출을 하나의 팔레트로 묶어 부드럽게 전환한다
+   -------------------------------------------------------------------------- */
+const SEOUL_TZ = 'Asia/Seoul';
+const TIME_MODES = ['auto', 'day', 'sunset', 'night'];
+const TIME_MODE_KEY = 'pickleOffice.timeMode';
+const TIME_MODE_LABEL = { auto: '자동(서울)', day: '낮', sunset: '노을', night: '야경' };
+
+const TIME_PALETTES = {
+  day: {
+    skyTop: 0x2f7fc4,
+    skyHorizon: 0xb6dcef,
+    skyBottom: 0x7897a9,
+    glow: 0xfff3d2,
+    glowStrength: 0.4,
+    haze: 0xa8c9dc,
+    stars: 0,
+    fog: 0xb9d5e4,
+    fogNear: 34,
+    fogFar: 200,
+    hemiSky: 0xd2ecff,
+    hemiGround: 0x5f6f62,
+    hemiIntensity: 1.4,
+    sun: 0xfff6de,
+    sunIntensity: 2.15,
+    warm: 0xffd9a8,
+    warmIntensity: 0.3,
+    exposure: 1.0,
+    windowTint: 0xa9c4d4,
+    cityRoof: 0x33424d,
+    ambientHalo: 0.4,
+  },
+  sunset: {
+    skyTop: 0x2b2240,
+    skyHorizon: 0x8a5665,
+    skyBottom: 0x141926,
+    glow: 0xff9f7a,
+    glowStrength: 0.34,
+    haze: 0x7a5563,
+    stars: 0.18,
+    fog: 0x3a2c4c,
+    fogNear: 24,
+    fogFar: 120,
+    hemiSky: 0x9a8fc7,
+    hemiGround: 0x0a1a17,
+    hemiIntensity: 0.98,
+    sun: 0xc3b8ff,
+    sunIntensity: 1.25,
+    warm: 0xffc48a,
+    warmIntensity: 0.46,
+    exposure: 1.06,
+    windowTint: 0xffd6b8,
+    cityRoof: 0x0d1522,
+    ambientHalo: 0.92,
+  },
+  night: {
+    skyTop: 0x050a18,
+    skyHorizon: 0x112039,
+    skyBottom: 0x03060e,
+    glow: 0x86a8ff,
+    glowStrength: 0.16,
+    haze: 0x14213a,
+    stars: 0.92,
+    fog: 0x0a1224,
+    fogNear: 20,
+    fogFar: 104,
+    hemiSky: 0x6f7fb4,
+    hemiGround: 0x050f10,
+    hemiIntensity: 0.6,
+    sun: 0x9fb5ef,
+    sunIntensity: 0.72,
+    warm: 0xffbe85,
+    warmIntensity: 0.58,
+    exposure: 1.18,
+    windowTint: 0xffffff,
+    cityRoof: 0x080e18,
+    ambientHalo: 1.18,
+  },
+};
+
+let skyMat = null;
+let starsMat = null;
+let starsObj = null;
+let hemiLight = null;
+let sunLight = null;
+let warmFillLight = null;
+const cityRoofMats = [];
+
+const timePalette = {
+  mode: 'auto',
+  resolved: 'night',
+  lastCheck: 0,
+  clockLabel: '',
+  dirty: false,
+  current: null,
+  target: null,
+};
+
+function makePaletteSlot(source) {
+  return {
+    skyTop: new THREE.Color(source.skyTop),
+    skyHorizon: new THREE.Color(source.skyHorizon),
+    skyBottom: new THREE.Color(source.skyBottom),
+    glow: new THREE.Color(source.glow),
+    glowStrength: source.glowStrength,
+    haze: new THREE.Color(source.haze),
+    stars: source.stars,
+    fog: new THREE.Color(source.fog),
+    fogNear: source.fogNear,
+    fogFar: source.fogFar,
+    hemiSky: new THREE.Color(source.hemiSky),
+    hemiGround: new THREE.Color(source.hemiGround),
+    hemiIntensity: source.hemiIntensity,
+    sun: new THREE.Color(source.sun),
+    sunIntensity: source.sunIntensity,
+    warm: new THREE.Color(source.warm),
+    warmIntensity: source.warmIntensity,
+    exposure: source.exposure,
+    windowTint: new THREE.Color(source.windowTint),
+    cityRoof: new THREE.Color(source.cityRoof),
+    ambientHalo: source.ambientHalo,
+  };
+}
+
+const paletteColorKeys = ['skyTop', 'skyHorizon', 'skyBottom', 'glow', 'haze', 'fog', 'hemiSky', 'hemiGround', 'sun', 'warm', 'windowTint', 'cityRoof'];
+const paletteNumberKeys = ['glowStrength', 'stars', 'fogNear', 'fogFar', 'hemiIntensity', 'sunIntensity', 'warmIntensity', 'exposure', 'ambientHalo'];
+
+function seoulClockParts() {
+  try {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: SEOUL_TZ,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = fmt.formatToParts(new Date());
+    let hour = 0;
+    let minute = 0;
+    for (const part of parts) {
+      if (part.type === 'hour') hour = parseInt(part.value, 10) || 0;
+      if (part.type === 'minute') minute = parseInt(part.value, 10) || 0;
+    }
+    if (hour === 24) hour = 0;
+    return { hour, minute, minutes: hour * 60 + minute };
+  } catch (err) {
+    // Intl 시간대를 못 쓰는 브라우저는 UTC+9 로 계산한다
+    const shifted = new Date(Date.now() + 9 * 3600 * 1000);
+    const hour = shifted.getUTCHours();
+    const minute = shifted.getUTCMinutes();
+    return { hour, minute, minutes: hour * 60 + minute };
+  }
+}
+
+function resolveTimeMode(mode, minutes) {
+  if (mode === 'day' || mode === 'sunset' || mode === 'night') return mode;
+  if (minutes >= 7 * 60 && minutes < 17 * 60) return 'day';
+  if (minutes >= 17 * 60 && minutes < 19 * 60 + 30) return 'sunset';
+  return 'night';
+}
+
+function applyTimePalette(palette) {
+  if (!palette) return;
+  if (skyMat && skyMat.uniforms) {
+    skyMat.uniforms.topColor.value.copy(palette.skyTop);
+    skyMat.uniforms.horizonColor.value.copy(palette.skyHorizon);
+    skyMat.uniforms.bottomColor.value.copy(palette.skyBottom);
+    skyMat.uniforms.glowColor.value.copy(palette.glow);
+    skyMat.uniforms.hazeColor.value.copy(palette.haze);
+    skyMat.uniforms.glowStrength.value = palette.glowStrength;
+  }
+  if (scene && scene.fog) {
+    scene.fog.color.copy(palette.fog);
+    scene.fog.near = palette.fogNear;
+    scene.fog.far = palette.fogFar;
+  }
+  if (starsMat) {
+    starsMat.opacity = palette.stars;
+    if (starsObj) starsObj.visible = palette.stars > 0.02;
+  }
+  for (const mat of winMats) {
+    if (mat && mat.color) mat.color.copy(palette.windowTint);
+  }
+  for (const mat of cityRoofMats) {
+    if (mat && mat.color) mat.color.copy(palette.cityRoof);
+  }
+  if (hemiLight) {
+    hemiLight.color.copy(palette.hemiSky);
+    hemiLight.groundColor.copy(palette.hemiGround);
+    hemiLight.intensity = palette.hemiIntensity;
+  }
+  if (sunLight) {
+    sunLight.color.copy(palette.sun);
+    sunLight.intensity = palette.sunIntensity;
+  }
+  if (warmFillLight) {
+    warmFillLight.color.copy(palette.warm);
+    warmFillLight.intensity = palette.warmIntensity;
+  }
+  if (renderer) renderer.toneMappingExposure = palette.exposure;
+  for (const lamp of costarLights) {
+    if (lamp.light) lamp.light.intensity = 16 * palette.ambientHalo;
+    if (lamp.bulbMat) lamp.bulbMat.color.setRGB(1, 0.88, 0.69).multiplyScalar(Math.min(1.4, 0.75 + palette.ambientHalo * 0.35));
+    lamp.baseOpacity = 0.75 * Math.min(1.25, palette.ambientHalo);
+  }
+  if (stage) stage.dataset.time = timePalette.resolved;
+}
+
+function setTimePaletteTarget(resolvedKey, options) {
+  const opts = options || {};
+  const source = TIME_PALETTES[resolvedKey] || TIME_PALETTES.night;
+  if (!timePalette.current) timePalette.current = makePaletteSlot(source);
+  if (!timePalette.target) timePalette.target = makePaletteSlot(source);
+  const target = timePalette.target;
+  for (const key of paletteColorKeys) target[key].set(source[key]);
+  for (const key of paletteNumberKeys) target[key] = source[key];
+  if (opts.instant) {
+    const current = timePalette.current;
+    for (const key of paletteColorKeys) current[key].copy(target[key]);
+    for (const key of paletteNumberKeys) current[key] = target[key];
+  }
+  timePalette.dirty = true;
+  applyTimePalette(timePalette.current);
+}
+
+function stepTimePalette(dt) {
+  if (!timePalette.dirty || !timePalette.current || !timePalette.target) return;
+  const current = timePalette.current;
+  const target = timePalette.target;
+  const k = 1 - Math.exp(-Math.max(0.0001, dt) * 2.2);
+  let settled = true;
+  for (const key of paletteColorKeys) {
+    current[key].lerp(target[key], k);
+    if (settled) {
+      const c = current[key];
+      const d = target[key];
+      if (Math.abs(c.r - d.r) + Math.abs(c.g - d.g) + Math.abs(c.b - d.b) > 0.004) settled = false;
+    }
+  }
+  for (const key of paletteNumberKeys) {
+    current[key] += (target[key] - current[key]) * k;
+    if (settled && Math.abs(current[key] - target[key]) > 0.002) settled = false;
+  }
+  applyTimePalette(current);
+  if (settled) {
+    for (const key of paletteColorKeys) current[key].copy(target[key]);
+    for (const key of paletteNumberKeys) current[key] = target[key];
+    applyTimePalette(current);
+    timePalette.dirty = false;
+  }
+}
+
+function updateTimeModePills() {
+  const group = document.getElementById('sceneTimeModes');
+  if (!group) return;
+  for (const btn of group.querySelectorAll('[data-time-mode]')) {
+    const active = btn.dataset.timeMode === timePalette.mode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  const clock = document.getElementById('seoulClockLabel');
+  if (clock && timePalette.clockLabel) clock.textContent = timePalette.clockLabel;
+  if (stage) stage.dataset.timeMode = timePalette.mode;
+}
+
+function refreshSeoulClock(force) {
+  const now = seoulClockParts();
+  const label = `${String(now.hour).padStart(2, '0')}:${String(now.minute).padStart(2, '0')}`;
+  const labelChanged = label !== timePalette.clockLabel;
+  timePalette.clockLabel = label;
+  if (timePalette.mode === 'auto') {
+    const resolved = resolveTimeMode('auto', now.minutes);
+    if (resolved !== timePalette.resolved || force) {
+      timePalette.resolved = resolved;
+      setTimePaletteTarget(resolved, { instant: Boolean(force) });
+    }
+  }
+  if (labelChanged || force) updateTimeModePills();
+}
+
+function setTimeMode(mode, options) {
+  const opts = options || {};
+  const nextMode = TIME_MODES.indexOf(mode) >= 0 ? mode : 'auto';
+  timePalette.mode = nextMode;
+  const now = seoulClockParts();
+  timePalette.clockLabel = `${String(now.hour).padStart(2, '0')}:${String(now.minute).padStart(2, '0')}`;
+  const resolved = resolveTimeMode(nextMode, now.minutes);
+  timePalette.resolved = resolved;
+  setTimePaletteTarget(resolved, { instant: opts.instant === true });
+  updateTimeModePills();
+  if (opts.persist !== false) {
+    try {
+      window.localStorage.setItem(TIME_MODE_KEY, nextMode);
+    } catch (err) {
+      /* 사생활 보호 모드 등으로 저장이 막혀도 조명은 그대로 동작한다 */
+    }
+  }
+}
+
+function loadTimeModePreference() {
+  try {
+    const saved = window.localStorage.getItem(TIME_MODE_KEY);
+    if (saved && TIME_MODES.indexOf(saved) >= 0) return saved;
+  } catch (err) {
+    /* ignore */
+  }
+  return 'auto';
+}
+
+function bindTimeModePills() {
+  const group = document.getElementById('sceneTimeModes');
+  if (!group) return;
+  group.addEventListener('click', (event) => {
+    const btn = event.target && event.target.closest ? event.target.closest('[data-time-mode]') : null;
+    if (!btn) return;
+    const mode = btn.dataset.timeMode;
+    if (mode === timePalette.mode) return;
+    setTimeMode(mode);
+  });
+}
+
+/* --------------------------------------------------------------------------
    작은 유틸
    -------------------------------------------------------------------------- */
 function mulberry32(seed) {
@@ -361,6 +682,8 @@ function buildSky() {
       horizonColor: { value: new THREE.Color('#6b4a5e') },
       bottomColor: { value: new THREE.Color('#141926') },
       glowColor: { value: new THREE.Color('#ff9f7a') },
+      hazeColor: { value: new THREE.Color('#7a5563') },
+      glowStrength: { value: 0.28 },
       glowDir: { value: new THREE.Vector3(0.04, 0.05, -1).normalize() },
     },
     vertexShader: `
@@ -376,6 +699,8 @@ function buildSky() {
       uniform vec3 horizonColor;
       uniform vec3 bottomColor;
       uniform vec3 glowColor;
+      uniform vec3 hazeColor;
+      uniform float glowStrength;
       uniform vec3 glowDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -383,9 +708,9 @@ function buildSky() {
         vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.62, h));
         col = mix(bottomColor, col, smoothstep(-0.35, 0.0, h));
         float glow = pow(max(dot(d, glowDir), 0.0), 7.0);
-        col += glowColor * glow * 0.28;
+        col += glowColor * glow * glowStrength;
         float haze = pow(1.0 - clamp(abs(h), 0.0, 1.0), 9.0);
-        col += vec3(0.15, 0.09, 0.12) * haze;
+        col += hazeColor * haze * 0.5;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
@@ -395,6 +720,7 @@ function buildSky() {
   sky.frustumCulled = false;
   sky.renderOrder = -10;
   scene.add(sky);
+  skyMat = mat;
 }
 
 function buildStars() {
@@ -424,6 +750,8 @@ function buildStars() {
   const stars = new THREE.Points(geo, mat);
   stars.renderOrder = -5;
   scene.add(stars);
+  starsMat = mat;
+  starsObj = stars;
 }
 
 function buildCity() {
@@ -432,6 +760,8 @@ function buildCity() {
     winMats.push(new THREE.MeshBasicMaterial({ map: makeWindowTexture(v), fog: true }));
   }
   const roofMat = new THREE.MeshBasicMaterial({ color: 0x0d1522, fog: true });
+  cityRoofMats.length = 0;
+  cityRoofMats.push(roofMat);
   const accents = [
     new THREE.MeshBasicMaterial({ color: 0xb86e4c, fog: true }),
     new THREE.MeshBasicMaterial({ color: 0xa9814a, fog: true }),
@@ -713,7 +1043,7 @@ function buildRoom() {
     lamp.add(light);
     lamp.position.set(lp.x, 0, lp.z);
     scene.add(lamp);
-    costarLights.push({ halo, baseOpacity: 0.75, phase: lp.x * 0.3 });
+    costarLights.push({ halo, baseOpacity: 0.75, phase: lp.x * 0.3, light, bulbMat: bulb.material });
   }
 }
 
@@ -897,6 +1227,9 @@ function buildAmbientLights() {
   const warmFill = new THREE.DirectionalLight(0xffc48a, 0.4);
   warmFill.position.set(8, 6, -4);
   scene.add(warmFill);
+  hemiLight = hemi;
+  sunLight = dir;
+  warmFillLight = warmFill;
 }
 
 /* --------------------------------------------------------------------------
@@ -2090,6 +2423,36 @@ function buildWatchDisplay(member) {
   spotHalo.scale.set(0.85, 0.85, 1);
   group.add(spotHalo);
 
+  // 답변 완료 쇼케이스 글로우 — 샴페인 골드 링 + 에메랄드 헤일로 (status 'done' 에서만)
+  const doneRingMat = new THREE.MeshBasicMaterial({
+    color: 0xf6dda6,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const doneRing = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.368, 72), doneRingMat);
+  doneRing.rotation.x = -Math.PI / 2;
+  doneRing.position.y = 0.053;
+  doneRing.renderOrder = 4;
+  group.add(doneRing);
+
+  const doneHaloMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0x3fe3b0,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const doneHalo = new THREE.Sprite(doneHaloMat);
+  doneHalo.position.set(0, 0.16, -0.02);
+  doneHalo.scale.set(1.25, 0.95, 1);
+  group.add(doneHalo);
+
   // 책상 앞 명판
   const plaqueTex = makePlaqueTexture(spec);
   textures.push(plaqueTex);
@@ -2119,6 +2482,8 @@ function buildWatchDisplay(member) {
     glare: watch.glare,
     spot,
     spotHalo,
+    doneRing,
+    doneHalo,
     textures,
   };
 }
@@ -2249,6 +2614,9 @@ function createDesk(member) {
     floorGlow,
     chair,
     status: member.status || 'idle',
+    workMix: member.status === 'working' ? 1 : 0,
+    doneMix: member.status === 'done' ? 1 : 0,
+    secondAngle: Math.random() * 360,
     x: 0,
     z: 0,
     yaw: 0,
@@ -2577,24 +2945,48 @@ function updateCameraFrame(now) {
 function updateSceneAnimations(dt, t) {
   const reduce = prefersReducedMotion();
   for (const desk of desks.values()) {
-    const speed = desk.status === 'working' ? 2.1 : desk.status === 'done' ? 1.1 : 0.7;
+    const working = desk.status === 'working';
+    const done = desk.status === 'done';
+    const speed = working ? 2.1 : done ? 1.1 : 0.7;
     const phase = desk.phase;
+    const ease = Math.min(1, dt * 2.8);
+    // 상태가 바뀌면 조명·초침이 확 돌아가지 않고 0.4초쯤 부드럽게 넘어간다
+    desk.workMix += ((working ? 1 : 0) - desk.workMix) * ease;
+    desk.doneMix += ((done ? 1 : 0) - desk.doneMix) * ease;
     if (!reduce) {
       desk.chair.rotation.y = Math.sin(t * 0.35 + phase) * 0.035;
-      // 초침은 스위스식 스윕으로 천천히 흐른다
-      if (desk.watchSecond) desk.watchSecond.rotation.z = -(((t * 6) % 360) * Math.PI) / 180;
+      // 초침 — 작업 중인 AI는 눈에 띄게 빨리 스윕한다
+      if (desk.watchSecond) {
+        desk.secondAngle = (desk.secondAngle + dt * 6 * (1 + desk.workMix * 4.4 + desk.doneMix * 1.1)) % 360;
+        desk.watchSecond.rotation.z = -(desk.secondAngle * Math.PI) / 180;
+      }
       // 유리 반사의 미세한 흔들림
       if (desk.watchGlare) {
         desk.watchGlare.material.opacity = 0.24 + 0.08 * Math.sin(t * 0.9 + phase);
         desk.watchGlare.rotation.z = Math.sin(t * 0.45 + phase) * 0.04;
       }
     }
-    const pulse = 0.5 + 0.5 * Math.sin(t * (1.5 + speed) + phase);
-    desk.ring.material.opacity = 0.7 + 0.22 * pulse;
-    desk.ringOuter.material.opacity = 0.2 + 0.12 * pulse;
-    desk.floorGlow.material.opacity = 0.26 + 0.1 * pulse;
-    if (desk.display && desk.display.spotHalo) {
-      desk.display.spotHalo.material.opacity = 0.28 + 0.08 * Math.sin(t * 1.7 + phase);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (1.5 + speed + desk.workMix * 3.6) + phase);
+    desk.ring.material.opacity = clamp(0.62 + 0.2 * pulse + 0.18 * desk.workMix, 0, 1);
+    desk.ringOuter.material.opacity = 0.16 + 0.12 * pulse + 0.16 * desk.workMix;
+    desk.floorGlow.material.opacity = 0.24 + 0.1 * pulse + 0.12 * desk.workMix;
+    if (desk.display) {
+      const display = desk.display;
+      if (display.spotHalo) {
+        display.spotHalo.material.opacity = 0.26 + 0.08 * Math.sin(t * 1.7 + phase) + 0.22 * desk.workMix + 0.1 * desk.doneMix;
+      }
+      // 작업 중: 데스크 스포트라이트를 밝혀 지금 누가 일하는지 한눈에
+      if (display.spot) {
+        const targetSpot = working ? 19 : done ? 12.5 : 9;
+        display.spot.intensity += (targetSpot - display.spot.intensity) * ease;
+      }
+      // 답변 완료: 페디스털에 샴페인 골드 링 + 에메랄드 글로우
+      if (display.doneRing) {
+        display.doneRing.material.opacity = desk.doneMix * (0.55 + 0.22 * pulse);
+      }
+      if (display.doneHalo) {
+        display.doneHalo.material.opacity = desk.doneMix * (0.3 + 0.12 * pulse);
+      }
     }
   }
   if (tableHolo && tableHolo.visible) {
@@ -2833,6 +3225,12 @@ function frame(now) {
   lastFrame = now;
   const dt = clamp(rawDt, 0.001, 0.05);
   time += dt;
+  if (time - timePalette.lastCheck >= 15) {
+    timePalette.lastCheck = time;
+    // 서울 실제 시간이 바뀌면(자동 모드) 조명도 서서히 따라간다
+    refreshSeoulClock();
+  }
+  stepTimePalette(dt);
 
   updateCameraFrame(now);
   updateSceneAnimations(dt, time);
@@ -2899,6 +3297,9 @@ function boot() {
 
   bindCanvasEvents();
   bindWindowEvents();
+  bindTimeModePills();
+  setTimeMode(loadTimeModePreference(), { instant: true, persist: false });
+  timePalette.lastCheck = 0;
   viewportW = initW;
   viewportH = initH;
   onResize();
@@ -2918,6 +3319,22 @@ function boot() {
     },
     getView() {
       return currentView;
+    },
+    setTimeMode(mode, options) {
+      setTimeMode(mode, options);
+    },
+    getTimeMode() {
+      return { mode: timePalette.mode, resolved: timePalette.resolved, seoulClock: timePalette.clockLabel };
+    },
+    getStatusLighting() {
+      return Array.from(desks.values()).map((d) => ({
+        id: d.id,
+        status: d.status,
+        workMix: Number(d.workMix.toFixed(3)),
+        doneMix: Number(d.doneMix.toFixed(3)),
+        spot: d.display && d.display.spot ? Number(d.display.spot.intensity.toFixed(2)) : null,
+        secondDeg: Number(d.secondAngle.toFixed(1)),
+      }));
     },
     refresh() {
       onResize();

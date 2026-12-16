@@ -482,6 +482,8 @@ const state = {
   compareHighlightId: null, // 답변 비교 보드에서 강조할 AI
   compareFilter: 'all', // 'all' | 'answered'
   compareLarge: false, // 답변 크게 보기
+  sendStatus: null, // 방금 보낸 지시의 진행 표시 { instructionId, total, completedAt }
+  answerWatch: new Set(), // 이번 접속에서 보낸 지시 — 답변이 도착하면 바로 보기 토스트를 띄운다
   memberDialog: { memberId: null, instructionId: null },
   feedFilter: 'all',
   backend: null,
@@ -1068,17 +1070,45 @@ function renderBanner() {
   );
 }
 
-function showToast(message, type = 'info') {
+function showToast(message, type = 'info', options = {}) {
   const stack = $('#toastStack');
   if (!stack) return;
   while (stack.children.length >= 3) stack.firstElementChild.remove();
-  const toast = h('div', { class: `toast${type === 'error' ? ' is-error' : ''}` }, message);
+  const toast = h(
+    'div',
+    { class: `toast${type === 'error' ? ' is-error' : ''}${options.action ? ' has-action' : ''}` },
+    h('span', { class: 'toast-text' }, message),
+  );
   if (type === 'error') toast.setAttribute('role', 'alert');
-  stack.appendChild(toast);
-  window.setTimeout(() => {
+
+  let timer = null;
+  const dismiss = () => {
+    if (timer) window.clearTimeout(timer);
     toast.classList.add('is-leaving');
     window.setTimeout(() => toast.remove(), 220);
-  }, 2800);
+  };
+
+  if (options.action && typeof options.action.onClick === 'function') {
+    toast.appendChild(
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'toast-action',
+          on: {
+            click: () => {
+              dismiss();
+              options.action.onClick();
+            },
+          },
+        },
+        options.action.label || '보기',
+      ),
+    );
+  }
+
+  stack.appendChild(toast);
+  timer = window.setTimeout(dismiss, options.duration || (options.action ? 11_000 : 2800));
 }
 
 function markInvalid(input) {
@@ -1435,6 +1465,58 @@ function buildMemberPrompt(instruction, member) {
   ].join('\n');
 }
 
+/* 대상 AI 중 실제 답변이 도착한 수 (상태가 아닌 답변 내용 기준) */
+function answeredStats(instruction) {
+  const targets = targetsOf(instruction);
+  let answered = 0;
+  for (const member of targets) {
+    const response = getResponse(instruction.id, member.id);
+    if (response && typeof response.answer === 'string' && response.answer.trim()) answered += 1;
+  }
+  return { total: targets.length, answered };
+}
+
+function answersOf(instruction) {
+  if (!instruction) return [];
+  const out = [];
+  for (const member of targetsOf(instruction)) {
+    const response = getResponse(instruction.id, member.id);
+    const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
+    if (answer) out.push({ member, answer });
+  }
+  return out;
+}
+
+async function copyAllAnswers() {
+  const instruction = state.selectedInstructionId ? getInstructionById(state.selectedInstructionId) : null;
+  if (!instruction) {
+    showToast('먼저 지시를 하나 골라 주세요.', 'error');
+    return;
+  }
+  const answers = answersOf(instruction);
+  if (answers.length === 0) {
+    showToast('아직 도착한 답변이 없어요. 답변이 오면 다시 눌러 주세요.', 'error');
+    return;
+  }
+  const lines = [
+    '📌 지시',
+    instruction.text,
+    `🗓️ ${absoluteTime(instruction.createdAt)} · 답변 ${answers.length}개`,
+    '',
+  ];
+  answers.forEach(({ member, answer }, index) => {
+    lines.push(`— ${index + 1}. ${member.emoji} ${member.name}${member.role ? ` (${member.role})` : ''} —`);
+    lines.push(answer);
+    lines.push('');
+  });
+  const ok = await copyText(lines.join('\n').trim());
+  if (ok) {
+    showToast(`답변 ${answers.length}개를 이름과 함께 복사했어요.`);
+  } else {
+    showToast('복사하지 못했어요. 브라우저 권한을 확인해 주세요.', 'error');
+  }
+}
+
 async function copyInstructionText(instructionId) {
   const instruction = instructionId ? getInstructionById(instructionId) : null;
   if (!instruction) {
@@ -1543,6 +1625,194 @@ function updateInstructionCharCount() {
   counter.classList.toggle('is-near', length > MAX_INSTRUCTION_LENGTH * 0.9);
 }
 
+/* --------------------------------------------------------------------------
+   원터치 질문 템플릿 (모바일에서 타이핑을 줄여 주는 칩)
+   -------------------------------------------------------------------------- */
+const PROMPT_TEMPLATES = {
+  stock: {
+    text: [
+      '아래 종목을 분석해 줘.',
+      '- 종목명: ',
+      '- 기간/차트: ',
+      '',
+      '핵심 지지·저항, 단기 시나리오 3가지, 리스크 한 줄을 정리해 줘.',
+    ].join('\n'),
+    caret: '- 종목명: ',
+  },
+  compare: {
+    text: [
+      '아래 두 가지를 장단점 각 3줄로 비교해 줘.',
+      'A) ',
+      'B) ',
+      '',
+      '마지막에 한 줄 추천과 그 이유를 붙여 줘.',
+    ].join('\n'),
+    caret: 'A) ',
+  },
+  idea: {
+    text: [
+      '아이디어 회의를 도와줘.',
+      '- 주제: ',
+      '- 조건: ',
+      '',
+      '서로 다른 관점의 아이디어 5개와 각 1줄 근거를 제안해 줘.',
+    ].join('\n'),
+    caret: '- 주제: ',
+  },
+  todo: {
+    text: [
+      '오늘 할 일과 일정을 정리해 줘.',
+      '- 고정 일정: ',
+      '- 해야 할 일: ',
+      '',
+      '우선순위 순으로 시간 배분까지 제안해 줘.',
+    ].join('\n'),
+    caret: '- 고정 일정: ',
+  },
+};
+
+/* 템플릿을 입력창에 채우고, 첫 빈칸에 커서를 놓아 바로 이어 쓸 수 있게 한다 */
+function insertPromptTemplate(key) {
+  const template = PROMPT_TEMPLATES[key];
+  const textarea = $('#instructionText');
+  if (!template || !textarea) return;
+  const current = textarea.value;
+  const base = current.trim() ? `${current.replace(/\s+$/, '')}\n\n` : '';
+  let next = `${base}${template.text}`;
+  if (next.length > MAX_INSTRUCTION_LENGTH) next = next.slice(0, MAX_INSTRUCTION_LENGTH);
+  textarea.value = next;
+  updateInstructionCharCount();
+  textarea.classList.remove('is-invalid');
+  try {
+    textarea.focus({ preventScroll: true });
+  } catch (error) {
+    textarea.focus();
+  }
+  const caretIndex = next.lastIndexOf(template.caret);
+  const caret = caretIndex >= 0 ? caretIndex + template.caret.length : next.length;
+  try {
+    textarea.setSelectionRange(caret, caret);
+  } catch (error) {
+    /* ignore */
+  }
+  textarea.scrollTop = textarea.scrollHeight;
+}
+
+/* --------------------------------------------------------------------------
+   전송 직후 진행 표시 — "질문 전송됨 · 답변 기다리는 중" 바
+   -------------------------------------------------------------------------- */
+let sendStatusHideTimer = null;
+
+function scheduleSendStatusHide(delayMs, instructionId) {
+  if (sendStatusHideTimer) window.clearTimeout(sendStatusHideTimer);
+  sendStatusHideTimer = window.setTimeout(() => {
+    sendStatusHideTimer = null;
+    if (state.sendStatus && state.sendStatus.instructionId === instructionId) {
+      state.sendStatus = null;
+      renderSendStatus();
+    }
+  }, delayMs);
+}
+
+function latestAnsweredMemberId(instruction) {
+  if (!instruction) return null;
+  let best = null;
+  for (const member of targetsOf(instruction)) {
+    const response = getResponse(instruction.id, member.id);
+    const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
+    if (!answer) continue;
+    const at = (response && response.updatedAt) || 0;
+    if (!best || at >= best.at) best = { id: member.id, at };
+  }
+  return best ? best.id : null;
+}
+
+function renderSendStatus() {
+  const bar = $('#sendStatus');
+  if (!bar) return;
+  const info = state.sendStatus;
+  const instruction = info ? getInstructionById(info.instructionId) : null;
+  const active = Boolean(info && instruction && state.selectedInstructionId === instruction.id);
+  if (!active) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const stats = answeredStats(instruction);
+  const done = stats.answered;
+  const total = stats.total;
+  const finished = total > 0 && done >= total;
+  bar.classList.toggle('is-done', finished);
+  bar.classList.toggle('is-waiting', !finished);
+
+  const text = $('#sendStatusText');
+  if (text) {
+    text.textContent = finished
+      ? `✅ 답변 ${done}/${total} 모두 도착했어요`
+      : done > 0
+        ? `✨ 질문 전송됨 · 답변 도착 ${done}/${total}`
+        : '✨ 질문 전송됨 · 답변 기다리는 중';
+  }
+  const fill = $('#sendStatusFill');
+  if (fill) fill.style.width = `${total ? Math.max(6, Math.round((done / total) * 100)) : 6}%`;
+
+  const jump = $('#sendStatusJumpBtn');
+  const latest = latestAnsweredMemberId(instruction);
+  if (jump) {
+    jump.hidden = !latest;
+    if (latest) jump.dataset.memberId = latest;
+  }
+
+  if (finished && info && !info.completedAt) {
+    info.completedAt = Date.now();
+    scheduleSendStatusHide(20_000, instruction.id);
+  }
+}
+
+function showSendStatus(instructionId) {
+  state.sendStatus = { instructionId, completedAt: null };
+  state.answerWatch.add(instructionId);
+  renderSendStatus();
+}
+
+/* 답변이 도착했을 때 그 카드로 정확히 이동한다 */
+function goToAnswer(instructionId, memberId) {
+  if (!instructionId) return;
+  state.selectedInstructionId = instructionId;
+  state.compareFilter = 'all';
+  state.compareHighlightId = memberId || null;
+  renderCompare();
+  renderHistory();
+  renderMembers();
+  if (memberId) scrollToCompareSlot(memberId);
+  else {
+    const board = $('#compareCard');
+    if (board && typeof board.scrollIntoView === 'function') board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+/* 전송 직후 비교 보드로 부드럽게 이동하며 새 지시를 강조한다 */
+function jumpToCompareAfterSend(instructionId) {
+  const board = $('#compareCard');
+  if (!board) return;
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      try {
+        board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (error) {
+        board.scrollIntoView();
+      }
+      const bubble = $('#compareInstruction .instruction-bubble');
+      if (bubble) {
+        bubble.classList.remove('is-fresh');
+        void bubble.offsetWidth;
+        bubble.classList.add('is-fresh');
+        window.setTimeout(() => bubble.classList.remove('is-fresh'), 2600);
+      }
+    });
+  });
+}
+
 async function handleBroadcastSubmit(event) {
   event.preventDefault();
   if (!state.backend) {
@@ -1597,7 +1867,9 @@ async function handleBroadcastSubmit(event) {
     textarea.value = '';
     updateInstructionCharCount();
     showToast(`${selected.map((member) => member.name).join(', ')}에게 지시를 보냈어요.`);
+    showSendStatus(id);
     renderAll();
+    jumpToCompareAfterSend(id);
 
     // 제미나이를 대상으로 보냈다면 중계 서버에서 답변을 받아 칸을 채운다.
     // (지시 전송을 막지 않도록 기다리지 않고 백그라운드로 진행한다)
@@ -1994,7 +2266,13 @@ async function runGeminiAutoAnswer(instructionId, prompt) {
     renderCompare();
     renderMembers();
     renderHistory();
-    showToast('✨ 제미나이 답변이 도착했어요!');
+    showToast('✨ 제미나이 답변이 도착했어요!', 'info', {
+      duration: 12_000,
+      action: {
+        label: '새 답변 바로 보기',
+        onClick: () => goToAnswer(instructionId, AI_RELAY_MEMBER_ID),
+      },
+    });
     recordActivity();
   } catch (error) {
     // 중계 실패 · 기록 실패 어느 쪽이든 '작업중'에 남지 않게 되돌린다
@@ -2274,6 +2552,33 @@ function syncCompareControls() {
   }
 }
 
+/* 필터 칩에 숫자를 붙여 ‘답변 있는 AI만’을 바로 고를 수 있게 한다 */
+function renderCompareCounts(instruction) {
+  const allCount = $('#compareAllCount');
+  const answeredCount = $('#compareAnsweredCount');
+  const copyBtn = $('#copyAnswersBtn');
+  if (!instruction) {
+    if (allCount) allCount.textContent = '0';
+    if (answeredCount) answeredCount.textContent = '0';
+    if (copyBtn) {
+      copyBtn.disabled = true;
+      copyBtn.innerHTML = '<span aria-hidden="true">📋</span> 답변만 모아 복사';
+    }
+    return;
+  }
+  const roster = getRoster();
+  const baseVisible = roster.filter(
+    (member) => member.enabled || Boolean(instruction.targets && instruction.targets[member.id]),
+  );
+  const stats = answeredStats(instruction);
+  if (allCount) allCount.textContent = String(baseVisible.length);
+  if (answeredCount) answeredCount.textContent = String(stats.answered);
+  if (copyBtn) {
+    copyBtn.disabled = stats.answered === 0;
+    copyBtn.innerHTML = `<span aria-hidden="true">📋</span> 답변만 모아 복사${stats.answered ? ` <span class="compare-copy-count">${stats.answered}</span>` : ''}`;
+  }
+}
+
 function renderCompare() {
   const box = $('#compareInstruction');
   const grid = $('#compareGrid');
@@ -2287,6 +2592,8 @@ function renderCompare() {
     if (progress) progress.textContent = '0/6';
     box.replaceChildren();
     renderCompareTabs([], null);
+    renderCompareCounts(null);
+    renderSendStatus();
     const isDemo = state.mode === 'demo' || state.mode === 'demo-fallback';
     grid.replaceChildren(
       h(
@@ -2318,6 +2625,8 @@ function renderCompare() {
   if (progress) progress.textContent = `${stats.done}/${stats.total}`;
 
   renderCompareTabs(all, selected.id);
+  renderCompareCounts(selected);
+  renderSendStatus();
 
   box.replaceChildren(
     h(
@@ -2380,6 +2689,7 @@ function renderCompare() {
   );
 
   if (baseVisible.length === 0) {
+    renderSendStatus();
     grid.replaceChildren(
       h(
         'div',
@@ -2402,6 +2712,7 @@ function renderCompare() {
   }
 
   if (visible.length === 0) {
+    renderSendStatus();
     grid.replaceChildren(
       h(
         'div',
@@ -2433,6 +2744,7 @@ function renderCompare() {
   }
 
   grid.replaceChildren(...visible.map((member) => renderCompareSlot(selected, member)));
+  renderSendStatus();
 }
 
 async function updateSlotStatus(instructionId, memberId, status) {
@@ -3417,6 +3729,38 @@ function handleDisconnectDb() {
 /* --------------------------------------------------------------------------
    구독 · 초기화
    -------------------------------------------------------------------------- */
+/* 새로 도착한 답변을 알아채고 ‘바로 보기’ 토스트를 띄운다 (이번 접속에서 보낸 지시만) */
+function notifyFreshAnswers(previous, next) {
+  if (!previous || !next) return;
+  const fresh = [];
+  for (const [instructionId, members] of Object.entries(next)) {
+    const before = previous[instructionId];
+    if (!before) continue;
+    for (const [memberId, response] of Object.entries(members || {})) {
+      if (!response || memberId === AI_RELAY_MEMBER_ID) continue;
+      const answer = typeof response.answer === 'string' ? response.answer.trim() : '';
+      if (!answer) continue;
+      const old = before[memberId] && typeof before[memberId].answer === 'string' ? before[memberId].answer.trim() : '';
+      if (old === answer) continue;
+      if (!state.answerWatch.has(instructionId)) continue;
+      fresh.push({ instructionId, memberId, updatedAt: response.updatedAt || 0 });
+    }
+  }
+  if (fresh.length === 0) return;
+  fresh.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
+  const last = fresh[fresh.length - 1];
+  const member = getMemberById(last.memberId);
+  if (!member) return;
+  const label = fresh.length > 1 ? `${member.name} 외 ${fresh.length - 1}개 답변 도착!` : `${member.name} 답변이 도착했어요!`;
+  showToast(`✨ ${label}`, 'info', {
+    duration: 12_000,
+    action: {
+      label: '새 답변 바로 보기',
+      onClick: () => goToAnswer(last.instructionId, last.memberId),
+    },
+  });
+}
+
 function attachBackendSubscriptions() {
   const backend = state.backend;
   if (!backend) return;
@@ -3429,10 +3773,12 @@ function attachBackendSubscriptions() {
   });
 
   backend.subscribeResponses((responses) => {
+    const previous = state.responses || {};
     state.responses = responses || {};
     renderMembers();
     renderCompare();
     renderHistory();
+    notifyFreshAnswers(previous, state.responses);
   });
 
   backend.subscribeMembers((members) => {
@@ -3545,6 +3891,31 @@ function bindEvents() {
   on('#compareLargeBtn', 'click', () => {
     state.compareLarge = !state.compareLarge;
     renderCompare();
+  });
+  on('#copyAnswersBtn', 'click', copyAllAnswers);
+
+  const promptChips = $('#promptChips');
+  if (promptChips) {
+    promptChips.addEventListener('click', (event) => {
+      const chip = event.target.closest('[data-prompt]');
+      if (!chip) return;
+      insertPromptTemplate(chip.dataset.prompt);
+    });
+  }
+
+  on('#sendStatusCloseBtn', 'click', () => {
+    if (sendStatusHideTimer) {
+      window.clearTimeout(sendStatusHideTimer);
+      sendStatusHideTimer = null;
+    }
+    state.sendStatus = null;
+    renderSendStatus();
+  });
+  on('#sendStatusJumpBtn', 'click', () => {
+    const info = state.sendStatus;
+    if (!info) return;
+    const memberId = $('#sendStatusJumpBtn').dataset.memberId || latestAnsweredMemberId(getInstructionById(info.instructionId));
+    goToAnswer(info.instructionId, memberId);
   });
 
   on('#sceneScrollBtn', 'click', () => {
