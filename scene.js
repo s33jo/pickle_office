@@ -2070,7 +2070,7 @@ function buildWatchDisplay(member) {
   textures.push(...watch.textures);
 
   // 부티크 스포트라이트 (따뜻한 조명)
-  const spot = new THREE.SpotLight(0xffd9a8, 26, 3.4, 0.52, 0.85, 1.4);
+  const spot = new THREE.SpotLight(0xffd9a8, 15, 3.2, 0.44, 0.92, 1.5);
   spot.position.set(0.02, 1.42, 0.42);
   spot.target.position.set(0, 0.30, 0);
   group.add(spot);
@@ -2464,12 +2464,12 @@ function getPose(view) {
     const desk = desks.get(id);
     if (desk) {
       const yaw = desk.yaw;
-      const offset = (isCompact ? new THREE.Vector3(0.20, 1.66, 2.62) : new THREE.Vector3(0.26, 1.70, 2.48)).applyAxisAngle(Y_AXIS, yaw);
-      const targetOffset = new THREE.Vector3(0, 1.16, 0.04).applyAxisAngle(Y_AXIS, yaw);
+      const offset = (isCompact ? new THREE.Vector3(0.16, 1.62, 2.06) : new THREE.Vector3(0.21, 1.66, 1.90)).applyAxisAngle(Y_AXIS, yaw);
+      const targetOffset = new THREE.Vector3(0, 1.14, 0.03).applyAxisAngle(Y_AXIS, yaw);
       return {
         pos: new THREE.Vector3(desk.x + offset.x, offset.y, desk.z + offset.z),
         target: new THREE.Vector3(desk.x + targetOffset.x, targetOffset.y, desk.z + targetOffset.z),
-        fov: isCompact ? 44 : 40,
+        fov: isCompact ? 40 : 38,
       };
     }
   }
@@ -2880,7 +2880,7 @@ function boot() {
   controls.rotateSpeed = 0.62;
   controls.zoomSpeed = 0.85;
   controls.enablePan = false;
-  controls.minDistance = 2.4;
+  controls.minDistance = 1.1;
   controls.maxDistance = 28;
   controls.minPolarAngle = 0.16;
   controls.maxPolarAngle = Math.PI * 0.52;
