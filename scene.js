@@ -1939,6 +1939,16 @@ function boot() {
     refresh() {
       onResize();
     },
+    debug() {
+      return {
+        isCompact,
+        view: currentView,
+        viewport: [viewportW, viewportH],
+        stage: stage ? [stage.clientWidth, stage.clientHeight] : null,
+        aspect: camera ? camera.aspect : null,
+        slots: Array.from(desks.values()).map((d) => [d.id, d.x, d.z]),
+      };
+    },
   };
 
   clockStart = performance.now();
