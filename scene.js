@@ -1734,8 +1734,8 @@ function buildBracelet(spec, M) {
   const rows = 7;
 
   const pathPoint = (t, dir) => {
-    const y = 0.094 + 0.070 * Math.sin((t * Math.PI) / 2);
-    const z = -0.155 * (1 - Math.cos((t * Math.PI) / 2));
+    const y = 0.098 + 0.132 * Math.sin((t * Math.PI) / 2);
+    const z = 0.020 - 0.098 * (1 - Math.cos((t * Math.PI) / 2));
     return new THREE.Vector3(0, y * dir, z);
   };
 
@@ -1755,7 +1755,7 @@ function buildBracelet(spec, M) {
       const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirVec.clone().normalize());
 
       if (kind === 'oysterflex') {
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.058 * taper, segLen * 1.02, 0.012), M.rubber);
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.066 * taper, segLen * 1.02, 0.014), M.rubber);
         pad.position.copy(mid);
         pad.quaternion.copy(quat);
         g.add(pad);
@@ -1766,7 +1766,7 @@ function buildBracelet(spec, M) {
           g.add(end);
         }
       } else if (kind === 'leather') {
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.056 * taper, segLen * 1.02, 0.011), M.leather);
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.064 * taper, segLen * 1.02, 0.012), M.leather);
         pad.position.copy(mid);
         pad.quaternion.copy(quat);
         g.add(pad);
@@ -1779,10 +1779,10 @@ function buildBracelet(spec, M) {
         }
       } else if (kind === 'jubilee') {
         const cols = [
-          { w: 0.020, x: -0.024, mat: sideMat },
-          { w: 0.014, x: -0.007, mat: centerMat },
-          { w: 0.016, x: 0.007, mat: centerMat },
-          { w: 0.020, x: 0.024, mat: sideMat },
+          { w: 0.024, x: -0.029, mat: sideMat },
+          { w: 0.016, x: -0.008, mat: centerMat },
+          { w: 0.018, x: 0.008, mat: centerMat },
+          { w: 0.024, x: 0.029, mat: sideMat },
         ];
         for (const col of cols) {
           const link = new THREE.Mesh(new THREE.BoxGeometry(col.w * taper, segLen * 0.82, 0.013), col.mat);
@@ -1792,8 +1792,8 @@ function buildBracelet(spec, M) {
         }
       } else {
         // 오이스터: 가운데 넓은 링크 + 양쪽 좁은 링크
-        const centerW = 0.030 * taper;
-        const sideW = 0.019 * taper;
+        const centerW = 0.036 * taper;
+        const sideW = 0.022 * taper;
         const center = new THREE.Mesh(new THREE.BoxGeometry(centerW, segLen * 0.86, 0.014), centerMat);
         center.position.copy(mid);
         center.quaternion.copy(quat);
@@ -2047,30 +2047,30 @@ function buildWatchDisplay(member) {
   cradle.rotation.x = -0.22;
   group.add(cradle);
 
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.052, 48), M.velvet);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.042, 48), M.velvet);
   pad.rotation.x = Math.PI / 2;
-  pad.position.z = -0.030;
-  pad.scale.set(1, 1, 1);
+  pad.position.z = -0.042;
   cradle.add(pad);
-  const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.124, 0.046, 20, 60, Math.PI * 1.62), M.velvetTrim);
+  const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.034, 20, 60, Math.PI * 1.62), M.velvetTrim);
   // 링의 벌어진 부분(시계가 얹히는 홈)이 아래쪽을 향하도록 돌린다
   cushion.rotation.z = 4.712 - (Math.PI * 1.62) / 2;
-  cushion.scale.set(1, 1, 0.62);
-  cushion.position.z = -0.004;
+  cushion.scale.set(1, 1, 0.60);
+  cushion.position.z = -0.040;
   cradle.add(cushion);
   // 쿠션 안쪽 금장 링 (받침 테두리)
-  const cradleRim = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.0045, 10, 64), M.gold);
-  cradleRim.position.z = -0.030;
+  const cradleRim = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.0045, 10, 64), M.gold);
+  cradleRim.position.z = -0.042;
   cradle.add(cradleRim);
 
   // 워치
   const watch = buildRolexWatch(spec, M, env);
-  watch.root.position.z = 0.030;
+  watch.root.position.z = 0.012;
+  watch.root.scale.setScalar(1.08);
   cradle.add(watch.root);
   textures.push(...watch.textures);
 
   // 부티크 스포트라이트 (따뜻한 조명)
-  const spot = new THREE.SpotLight(0xffd9a8, 15, 3.2, 0.44, 0.92, 1.5);
+  const spot = new THREE.SpotLight(0xffd9a8, 11, 3.2, 0.40, 0.94, 1.5);
   spot.position.set(0.02, 1.42, 0.42);
   spot.target.position.set(0, 0.30, 0);
   group.add(spot);
@@ -2094,8 +2094,8 @@ function buildWatchDisplay(member) {
   const plaqueTex = makePlaqueTexture(spec);
   textures.push(plaqueTex);
   const plaque = new THREE.Group();
-  plaque.position.set(0, 0.011, 0.40);
-  plaque.rotation.x = -1.20;
+  plaque.position.set(0, 0.050, 0.345);
+  plaque.rotation.x = -1.02;
   const plate = new THREE.Mesh(
     new THREE.BoxGeometry(0.34, 0.17, 0.012),
     new THREE.MeshStandardMaterial({ color: 0x0a1c17, metalness: 0.5, roughness: 0.4, envMap: env, envMapIntensity: 0.7 }),
