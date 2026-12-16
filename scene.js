@@ -279,47 +279,47 @@ function makeFloorTexture() {
 
 function makeWindowTexture(variant) {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const g = c.getContext('2d');
   const rnd = mulberry32(9001 + variant * 131);
-  const bases = ['#0a1019', '#0b1320', '#0c1422', '#0d1526', '#091019', '#0f1828'];
+  const bases = ['#0a1019', '#0b1320', '#0c1422', '#0d1526', '#091019', '#0f1828', '#0a121d', '#0c1624'];
   g.fillStyle = bases[variant % bases.length];
-  g.fillRect(0, 0, 128, 256);
+  g.fillRect(0, 0, 256, 512);
 
   // 층별 미세한 명도 차
-  const rows = 20;
-  const cols = 8;
-  const padX = 7;
-  const padY = 7;
-  const cw = (128 - padX * 2) / cols;
-  const ch = (256 - padY * 2) / rows;
+  const rows = 26;
+  const cols = 12;
+  const padX = 10;
+  const padY = 12;
+  const cw = (256 - padX * 2) / cols;
+  const ch = (512 - padY * 2) / rows;
   for (let r = 0; r < rows; r += 1) {
-    g.fillStyle = `rgba(255,255,255,${0.012 + rnd() * 0.018})`;
-    g.fillRect(padX, padY + r * ch, 128 - padX * 2, ch * 0.9);
+    g.fillStyle = `rgba(255,255,255,${0.01 + rnd() * 0.016})`;
+    g.fillRect(padX, padY + r * ch, 256 - padX * 2, ch * 0.9);
   }
-  const litColors = ['#ffe7ac', '#ffd27f', '#fff2d2', '#ffdf9a', '#bcd8ff', '#9dc6ff', '#fff7e6', '#ffc56e'];
+  const litColors = ['#ffe7ac', '#ffd27f', '#fff2d2', '#ffdf9a', '#c9dcff', '#a9c8ff', '#fff7e6', '#ffc56e', '#e8eeff', '#f5d9a1'];
   for (let r = 0; r < rows; r += 1) {
-    const rowBias = rnd() < 0.14 ? 0.62 : rnd() < 0.24 ? 0.16 : 0.4;
+    const rowBias = rnd() < 0.12 ? 0.55 : rnd() < 0.24 ? 0.1 : 0.3;
     for (let col = 0; col < cols; col += 1) {
       const x = padX + col * cw;
       const y = padY + r * ch;
       const lit = rnd() < rowBias;
       if (lit) {
-        g.globalAlpha = 0.55 + rnd() * 0.45;
+        g.globalAlpha = 0.38 + rnd() * 0.5;
         g.fillStyle = litColors[Math.floor(rnd() * litColors.length)];
-        g.fillRect(x + 1.6, y + 1.8, cw - 3.2, ch - 3.7);
+        g.fillRect(x + 1.3, y + 1.6, cw - 2.6, ch - 3.4);
         g.globalAlpha = 1;
       } else {
-        g.fillStyle = 'rgba(120,150,200,0.07)';
-        g.fillRect(x + 1.6, y + 1.8, cw - 3.2, ch - 3.7);
+        g.fillStyle = 'rgba(120,150,200,0.06)';
+        g.fillRect(x + 1.3, y + 1.6, cw - 2.6, ch - 3.4);
       }
     }
   }
   // 외곽 어두운 프레임
-  g.strokeStyle = 'rgba(0,0,0,0.4)';
-  g.lineWidth = 4;
-  g.strokeRect(0, 0, 128, 256);
+  g.strokeStyle = 'rgba(0,0,0,0.35)';
+  g.lineWidth = 3;
+  g.strokeRect(0, 0, 256, 512);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -441,7 +441,7 @@ function buildWorld() {
   marbleTex = makeMarbleTexture();
   floorTex = makeFloorTexture();
 
-  scene.fog = new THREE.Fog(0x2e2439, 34, 135);
+  scene.fog = new THREE.Fog(0x3a2c4c, 22, 112);
 
   buildSky();
   buildStars();
@@ -535,39 +535,38 @@ function buildCity() {
   }
   const roofMat = new THREE.MeshBasicMaterial({ color: 0x0d1522, fog: true });
   const accents = [
-    new THREE.MeshBasicMaterial({ color: 0xff9a66, fog: true }),
-    new THREE.MeshBasicMaterial({ color: 0xe7b26b, fog: true }),
-    new THREE.MeshBasicMaterial({ color: 0xd8614a, fog: true }),
-    new THREE.MeshBasicMaterial({ color: 0x9ad6c4, fog: true }),
+    new THREE.MeshBasicMaterial({ color: 0xb86e4c, fog: true }),
+    new THREE.MeshBasicMaterial({ color: 0xa9814a, fog: true }),
+    new THREE.MeshBasicMaterial({ color: 0x9e4b3e, fog: true }),
+    new THREE.MeshBasicMaterial({ color: 0x6f9c92, fog: true }),
   ];
   const rnd = mulberry32(20261216);
   const city = new THREE.Group();
   city.name = 'city';
 
-  const stride = 7.1;
-  for (let gx = -74; gx <= 74; gx += stride) {
-    for (let gz = -76; gz <= 34; gz += stride) {
+  const stride = 6.9;
+  for (let gx = -78; gx <= 78; gx += stride) {
+    for (let gz = -80; gz <= 36; gz += stride) {
       const x = gx + (rnd() - 0.5) * 3.4;
       const z = gz + (rnd() - 0.5) * 3.4;
       const radius = Math.hypot(x, z - 3);
-      if (radius > 76) continue;
+      if (radius > 80) continue;
       // 앞쪽·옆쪽 카메라 궤도 공간 확보
-      if (z > -10.2 && Math.hypot(x, z - 3) < 29) continue;
-      // 너무 가까운 1열은 비워 트와일라잇 스카이라인에 여유를 준다
-      if (rnd() < 0.14) continue;
+      if (z > -10.4 && Math.hypot(x, z - 3) < 30) continue;
+      if (rnd() < 0.12) continue;
 
       const dist = Math.max(10, Math.hypot(x, z));
       const w = 2.6 + rnd() * 3.8;
       const d = 2.6 + rnd() * 3.8;
-      let topY = -1.5 + dist * 0.125 + rnd() * (6.5 + dist * 0.17);
-      if (rnd() < 0.08) topY += 8 + rnd() * 7; // 간간이 솟은 랜드마크
+      let topY = -0.5 + dist * 0.075 + rnd() * (3.5 + dist * 0.09);
+      if (rnd() < 0.06 && dist > 34) topY += 4 + rnd() * 5; // 간간이 솟은 랜드마크
       const baseY = -85;
       const h = topY - baseY;
 
       const geo = new THREE.BoxGeometry(w, h, d);
       const uv = geo.attributes.uv;
-      const uRep = Math.max(1, Math.round(Math.max(w, d) / 4.2));
-      const vRep = Math.max(1, Math.round(h / 34));
+      const uRep = Math.max(1, Math.round(Math.max(w, d) / 4.4));
+      const vRep = Math.max(1, Math.round(h / 40));
       for (let i = 0; i < uv.count; i += 1) {
         uv.setXY(i, uv.getX(i) * uRep, uv.getY(i) * vRep);
       }
@@ -579,35 +578,35 @@ function buildCity() {
       city.add(mesh);
 
       // 루프 슬래브
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.5, d + 0.35), roofMat);
-      roof.position.set(x, topY + 0.18, z);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.4, d + 0.3), roofMat);
+      roof.position.set(x, topY + 0.14, z);
       city.add(roof);
 
       // 옥상 기계실
-      if (rnd() < 0.4) {
+      if (rnd() < 0.36) {
         const mech = new THREE.Mesh(
-          new THREE.BoxGeometry(w * 0.42, 0.7 + rnd() * 1.4, d * 0.42),
+          new THREE.BoxGeometry(w * 0.4, 0.6 + rnd() * 1.2, d * 0.4),
           roofMat,
         );
-        mech.position.set(x + (rnd() - 0.5) * w * 0.2, topY + 0.9, z + (rnd() - 0.5) * d * 0.2);
+        mech.position.set(x + (rnd() - 0.5) * w * 0.2, topY + 0.8, z + (rnd() - 0.5) * d * 0.2);
         city.add(mech);
       }
       // 골드/웜 액센트 루프 림
-      if (rnd() < 0.32) {
+      if (rnd() < 0.22) {
         const rim = new THREE.Mesh(
-          new THREE.BoxGeometry(w + 0.42, 0.12, d + 0.42),
+          new THREE.BoxGeometry(w + 0.36, 0.07, d + 0.36),
           accents[Math.floor(rnd() * accents.length)],
         );
-        rim.position.set(x, topY + 0.46, z);
+        rim.position.set(x, topY + 0.36, z);
         city.add(rim);
       }
       // 가끔 황금빛 꼭대기 라인
-      if (rnd() < 0.1) {
+      if (rnd() < 0.08) {
         const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(w * 0.8, 0.1, d * 0.8),
-          new THREE.MeshBasicMaterial({ color: 0xffcf85, fog: true }),
+          new THREE.BoxGeometry(w * 0.7, 0.08, d * 0.7),
+          new THREE.MeshBasicMaterial({ color: 0xc9a56b, fog: true }),
         );
-        cap.position.set(x, topY + 1.75, z);
+        cap.position.set(x, topY + 1.45, z);
         city.add(cap);
       }
     }
@@ -1463,15 +1462,15 @@ function getPose(view) {
   if (view === 'city') {
     if (isCompact) {
       return {
-        pos: new THREE.Vector3(0, 2.9, 3.8),
-        target: new THREE.Vector3(0, 3.4, -8),
-        fov: 58,
+        pos: new THREE.Vector3(0, 3.6, 3.9),
+        target: new THREE.Vector3(0, 4.1, -8),
+        fov: 62,
       };
     }
     return {
-      pos: new THREE.Vector3(0, 2.5, 5.2),
-      target: new THREE.Vector3(0, 3.1, -8),
-      fov: 48,
+      pos: new THREE.Vector3(0, 3.2, 5.8),
+      target: new THREE.Vector3(0, 3.6, -8),
+      fov: 50,
     };
   }
   if (view && view.indexOf('member:') === 0) {
@@ -1479,25 +1478,25 @@ function getPose(view) {
     const desk = desks.get(id);
     if (desk) {
       const yaw = desk.yaw;
-      const offset = new THREE.Vector3(0.35, 2.35, 3.15).applyAxisAngle(Y_AXIS, yaw);
-      const targetOffset = new THREE.Vector3(0, 2.02, -0.12).applyAxisAngle(Y_AXIS, yaw);
+      const offset = (isCompact ? new THREE.Vector3(0.5, 2.8, 4.2) : new THREE.Vector3(0.55, 2.85, 4.55)).applyAxisAngle(Y_AXIS, yaw);
+      const targetOffset = new THREE.Vector3(0, 2.15, 0).applyAxisAngle(Y_AXIS, yaw);
       return {
         pos: new THREE.Vector3(desk.x + offset.x, offset.y, desk.z + offset.z),
         target: new THREE.Vector3(desk.x + targetOffset.x, targetOffset.y, desk.z + targetOffset.z),
-        fov: 44,
+        fov: isCompact ? 46 : 42,
       };
     }
   }
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 8.9, 18.2),
-      target: new THREE.Vector3(0, 1.9, -1.6),
-      fov: 58,
+      pos: new THREE.Vector3(0, 6.4, 19.5),
+      target: new THREE.Vector3(0, 3.2, -1.5),
+      fov: 60,
     };
   }
-  const baseTarget = new THREE.Vector3(0, 2.1, -2.3);
-  const baseOffset = new THREE.Vector3(0, 4.3, 17.1);
+  const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
+  const baseOffset = new THREE.Vector3(0, 1.8, 16.9);
   const scale = aspect >= 1.6 ? 1 : Math.min(1.42, 1.6 / Math.max(0.82, aspect));
   return {
     pos: baseTarget.clone().add(baseOffset.clone().multiplyScalar(scale)),
@@ -1636,7 +1635,7 @@ function updateLabels() {
   for (const desk of desks.values()) {
     const btn = desk.label.btn;
     _v.copy(desk.labelAnchor).project(camera);
-    const visible = _v.z > -1 && _v.z < 1 && Math.abs(_v.x) < 1.12 && Math.abs(_v.y) < 1.15;
+    const visible = _v.z > -1 && _v.z < 1 && Math.abs(_v.x) < 0.96 && _v.y > -1.02 && _v.y < 1.02;
     if (!visible) {
       if (btn.style.visibility !== 'hidden') btn.style.visibility = 'hidden';
       continue;
