@@ -114,27 +114,27 @@ const TIME_MODE_LABEL = { auto: '자동(서울)', day: '낮', sunset: '노을', 
 
 const TIME_PALETTES = {
   day: {
-    skyTop: 0x2f7fc4,
-    skyHorizon: 0xb6dcef,
-    skyBottom: 0x7897a9,
-    glow: 0xfff3d2,
-    glowStrength: 0.4,
-    haze: 0xa8c9dc,
+    skyTop: 0x5aa7e0,
+    skyHorizon: 0xe4f3ff,
+    skyBottom: 0xb6d3e2,
+    glow: 0xfff8e2,
+    glowStrength: 0.5,
+    haze: 0xd5ebf7,
     stars: 0,
-    fog: 0xb9d5e4,
-    fogNear: 34,
-    fogFar: 200,
-    hemiSky: 0xd2ecff,
-    hemiGround: 0x5f6f62,
-    hemiIntensity: 1.4,
-    sun: 0xfff6de,
-    sunIntensity: 2.15,
-    warm: 0xffd9a8,
-    warmIntensity: 0.3,
-    exposure: 1.0,
-    windowTint: 0xa9c4d4,
-    cityRoof: 0x33424d,
-    ambientHalo: 0.4,
+    fog: 0xcfe6f4,
+    fogNear: 16,
+    fogFar: 170,
+    hemiSky: 0xe7f4ff,
+    hemiGround: 0x6b7a6c,
+    hemiIntensity: 1.85,
+    sun: 0xfff8e6,
+    sunIntensity: 2.4,
+    warm: 0xffe4bd,
+    warmIntensity: 0.35,
+    exposure: 1.1,
+    windowTint: 0xffffff,
+    cityRoof: 0x8fa6b6,
+    ambientHalo: 0.35,
   },
   sunset: {
     skyTop: 0x2b2240,
@@ -191,6 +191,11 @@ let hemiLight = null;
 let sunLight = null;
 let warmFillLight = null;
 const cityRoofMats = [];
+const dayWinMats = [];
+const cityMeshes = []; // { mesh, variant } — 낮에는 밝은 창문 텍스처로 바꿔 끼운다
+const roofMeshes = [];
+let nightRoofMat = null;
+let dayRoofMat = null;
 
 const timePalette = {
   mode: 'auto',
@@ -311,9 +316,22 @@ function applyTimePalette(palette) {
   if (stage) stage.dataset.time = timePalette.resolved;
 }
 
+/* 낮에는 도시 창문·옥상 텍스처를 밝은 것으로 바꿔 끼운다 (밤 텍스처는 어두운 파사드 기준이라 낮에 그대로 쓰면 실루엣이 된다) */
+function applyCityMode(resolvedKey) {
+  if (!cityMeshes.length) return;
+  const day = resolvedKey === 'day';
+  for (const item of cityMeshes) {
+    if (item.mesh && item.mesh.material) item.mesh.material = day ? dayWinMats[item.variant] : winMats[item.variant];
+  }
+  if (nightRoofMat && dayRoofMat) {
+    for (const mesh of roofMeshes) mesh.material = day ? dayRoofMat : nightRoofMat;
+  }
+}
+
 function setTimePaletteTarget(resolvedKey, options) {
   const opts = options || {};
   const source = TIME_PALETTES[resolvedKey] || TIME_PALETTES.night;
+  applyCityMode(resolvedKey);
   if (!timePalette.current) timePalette.current = makePaletteSlot(source);
   if (!timePalette.target) timePalette.target = makePaletteSlot(source);
   const target = timePalette.target;
@@ -598,13 +616,15 @@ function makeFloorTexture() {
   return tex;
 }
 
-function makeWindowTexture(variant) {
+function makeWindowTexture(variant, daylight) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 512;
   const g = c.getContext('2d');
-  const rnd = mulberry32(9001 + variant * 131);
-  const bases = ['#0a1019', '#0b1320', '#0c1422', '#0d1526', '#091019', '#0f1828', '#0a121d', '#0c1624'];
+  const rnd = mulberry32((daylight ? 4400 : 9001) + variant * 131);
+  const bases = daylight
+    ? ['#9db2c2', '#a6bac8', '#93a9ba', '#b0c2cf', '#8ea4b6', '#a2b6c5', '#99aebe', '#acbfcc']
+    : ['#0a1019', '#0b1320', '#0c1422', '#0d1526', '#091019', '#0f1828', '#0a121d', '#0c1624'];
   g.fillStyle = bases[variant % bases.length];
   g.fillRect(0, 0, 256, 512);
 
@@ -619,7 +639,9 @@ function makeWindowTexture(variant) {
     g.fillStyle = `rgba(255,255,255,${0.01 + rnd() * 0.016})`;
     g.fillRect(padX, padY + r * ch, 256 - padX * 2, ch * 0.9);
   }
-  const litColors = ['#ffe7ac', '#ffd27f', '#fff2d2', '#ffdf9a', '#c9dcff', '#a9c8ff', '#fff7e6', '#ffc56e', '#e8eeff', '#f5d9a1'];
+  const litColors = daylight
+    ? ['#eaf6ff', '#f7fcff', '#dcecf8', '#ffffff', '#e2f0fa', '#cfe4f2', '#f2f9ff', '#d8ebf7']
+    : ['#ffe7ac', '#ffd27f', '#fff2d2', '#ffdf9a', '#c9dcff', '#a9c8ff', '#fff7e6', '#ffc56e', '#e8eeff', '#f5d9a1'];
   for (let r = 0; r < rows; r += 1) {
     const rowBias = rnd() < 0.12 ? 0.55 : rnd() < 0.24 ? 0.1 : 0.3;
     for (let col = 0; col < cols; col += 1) {
@@ -632,7 +654,7 @@ function makeWindowTexture(variant) {
         g.fillRect(x + 1.3, y + 1.6, cw - 2.6, ch - 3.4);
         g.globalAlpha = 1;
       } else {
-        g.fillStyle = 'rgba(120,150,200,0.06)';
+        g.fillStyle = daylight ? 'rgba(58, 82, 104, 0.18)' : 'rgba(120,150,200,0.06)';
         g.fillRect(x + 1.3, y + 1.6, cw - 2.6, ch - 3.4);
       }
     }
@@ -756,10 +778,16 @@ function buildStars() {
 
 function buildCity() {
   winMats = [];
+  dayWinMats.length = 0;
+  cityMeshes.length = 0;
+  roofMeshes.length = 0;
   for (let v = 0; v < 8; v += 1) {
     winMats.push(new THREE.MeshBasicMaterial({ map: makeWindowTexture(v), fog: true }));
+    dayWinMats.push(new THREE.MeshBasicMaterial({ map: makeWindowTexture(v, true), fog: true }));
   }
   const roofMat = new THREE.MeshBasicMaterial({ color: 0x0d1522, fog: true });
+  nightRoofMat = roofMat;
+  dayRoofMat = new THREE.MeshBasicMaterial({ color: 0x8fa6b6, fog: true });
   cityRoofMats.length = 0;
   cityRoofMats.push(roofMat);
   const accents = [
@@ -800,15 +828,17 @@ function buildCity() {
       }
       uv.needsUpdate = true;
 
-      const mat = winMats[Math.floor(rnd() * winMats.length)];
-      const mesh = new THREE.Mesh(geo, mat);
+      const variant = Math.floor(rnd() * winMats.length);
+      const mesh = new THREE.Mesh(geo, winMats[variant]);
       mesh.position.set(x, baseY + h / 2, z);
       city.add(mesh);
+      cityMeshes.push({ mesh, variant });
 
       // 루프 슬래브
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.4, d + 0.3), roofMat);
       roof.position.set(x, topY + 0.14, z);
       city.add(roof);
+      roofMeshes.push(roof);
 
       // 옥상 기계실
       if (rnd() < 0.36) {
@@ -818,6 +848,7 @@ function buildCity() {
         );
         mech.position.set(x + (rnd() - 0.5) * w * 0.2, topY + 0.8, z + (rnd() - 0.5) * d * 0.2);
         city.add(mech);
+        roofMeshes.push(mech);
       }
       // 골드/웜 액센트 루프 림
       if (rnd() < 0.22) {

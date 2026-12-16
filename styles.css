@@ -6521,6 +6521,12 @@ html {
     radial-gradient(70% 50% at 50% 82%, rgba(70, 96, 150, 0.45), rgba(3, 6, 14, 0) 70%),
     linear-gradient(180deg, #050a18 0%, #0d1a30 46%, #04070f 100%);
 }
+/* 한낮에는 비네트를 옅게 해 유리벽 너머가 환하게 보이도록 */
+.scene-stage[data-time="day"] .scene-vignette {
+  background:
+    linear-gradient(180deg, rgba(5, 8, 16, 0.22) 0%, rgba(5, 8, 16, 0) 18%, rgba(5, 8, 16, 0) 74%, rgba(3, 6, 13, 0.42) 100%),
+    radial-gradient(130% 96% at 50% 46%, rgba(0, 0, 0, 0) 62%, rgba(2, 4, 12, 0.2) 100%);
+}
 
 /* --- 원터치 질문 템플릿 칩 ------------------------------------------------ */
 .prompt-chips {
