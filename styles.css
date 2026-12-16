@@ -6144,3 +6144,26 @@ textarea.command-input:focus {
     gap: 5px;
   }
 }
+
+/* 탭 구분을 돕는 작은 시간 라벨 */
+.compare-tab-time {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  color: #9fb3af;
+  white-space: nowrap;
+}
+.compare-tab.is-active .compare-tab-time {
+  color: #334155;
+}
+.compare-tab-time time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 720px) {
+  .workspace-layout .compare-board {
+    scroll-margin-top: 96px;
+  }
+  .compare-tab-time {
+    display: none;
+  }
+}

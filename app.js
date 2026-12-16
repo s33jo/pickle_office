@@ -1663,7 +1663,7 @@ function renderMembers() {
             on: {
               click: (event) => {
                 event.stopPropagation();
-                focusSceneMember(member.id);
+                selectMemberFromStrip(member.id);
               },
             },
           },
@@ -2056,6 +2056,7 @@ function renderCompareTabs(all, selectedId) {
         h('span', { class: 'compare-tab-emojis', 'aria-hidden': 'true' }, targets.map((member) => member.emoji).join('') || '—'),
         h('span', { class: 'compare-tab-text' }, excerpt(ins.text, 34)),
         h('span', { class: 'compare-tab-progress' }, `${stats.done}/${stats.total}`),
+        h('span', { class: 'compare-tab-time' }, timeNode(ins.createdAt, '')),
       );
     }),
   );
