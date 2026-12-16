@@ -4341,12 +4341,13 @@ code {
   }
   /* 375~430px: 모드·방·새로고침·프로필·패널 버튼이 한 줄에 들어가도록 촘촘하게 */
   .topbar-glass .topbar-actions {
-    gap: 5px;
+    gap: 4px;
   }
   .topbar-glass .mode-badge {
-    max-width: 108px;
+    max-width: 120px;
     padding: 5px 7px;
     font-size: 10px;
+    flex: none;
   }
   .chip-db {
     display: none;
@@ -4354,6 +4355,10 @@ code {
   .topbar-glass .chip {
     padding: 5px 7px;
     font-size: 10px;
+    flex: none;
+  }
+  .topbar-glass #openProfileBtn {
+    padding: 6px 7px;
   }
   .topbar-glass #openProfileBtn .hide-xs {
     display: none;
@@ -4362,13 +4367,14 @@ code {
     padding: 5px 7px;
     font-size: 10px;
     gap: 3px;
+    flex: none;
   }
   .topbar-glass .btn-refresh .refresh-icon {
     font-size: 10.5px;
   }
   .topbar-glass .scene-toggle {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
   }
 }
 
