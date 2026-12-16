@@ -1495,9 +1495,9 @@ function getPose(view) {
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 5.9, 17.8),
-      target: new THREE.Vector3(0, 2.9, -1.2),
-      fov: 62,
+      pos: new THREE.Vector3(0, 3.85, 11.9),
+      target: new THREE.Vector3(0, 2.05, -1.6),
+      fov: 64,
     };
   }
   const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
