@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>합동 비서실 · Pickle Joint Office</title>
-  <meta name="description" content="피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(＋커스텀 AI)에게 한 번에 지시하고 답변을 나란히 비교하는 합동 사무실">
-  <meta name="theme-color" content="#2f8f5b">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%92%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=20261216b">
+  <title>합동 비서실 · Private Salon</title>
+  <meta name="description" content="딥 그린과 샴페인 골드의 부티크 살롱 콘셉트로 꾸민 프라이빗 AI 비서실 — 피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(＋커스텀 AI)에게 한 번에 지시하고 답변을 나란히 비교해요">
+  <meta name="theme-color" content="#082419">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23082419'/%3E%3Crect x='4.5' y='4.5' width='55' height='55' rx='9' fill='none' stroke='%23C8A253' stroke-width='1.5'/%3E%3Ctext x='32' y='44' font-family='Georgia,serif' font-size='32' fill='%23E8D49E' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css?v=20261216c">
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
@@ -15,10 +18,18 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="./" aria-label="합동 비서실 처음으로">
-        <span class="brand-mark" aria-hidden="true">🥒</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 46 46" focusable="false" aria-hidden="true">
+            <circle cx="23" cy="23" r="20.6" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.7"/>
+            <circle cx="23" cy="23" r="17.4" fill="none" stroke="currentColor" stroke-width="0.55" opacity="0.45"/>
+            <path d="M23 5.6v3.1M23 37.3v3.1M5.6 23h3.1M37.3 23h3.1" stroke="currentColor" stroke-width="0.8" opacity="0.55"/>
+            <text x="23" y="30" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="17" font-weight="500" fill="currentColor">P</text>
+          </svg>
+        </span>
         <span class="brand-text">
+          <span class="brand-over">Private Salon</span>
           <span class="brand-title">합동 비서실</span>
-          <span class="brand-sub">Pickle Joint Office</span>
+          <span class="brand-sub">Pickle Joint Office · 6 AI Concierge</span>
         </span>
       </a>
 
@@ -45,6 +56,12 @@
     </div>
   </header>
 
+  <div class="salon-band" aria-hidden="true">
+    <span class="salon-rule"></span>
+    <p class="salon-motto">Private Salon <span>·</span> Six Minds, One Concierge</p>
+    <span class="salon-rule"></span>
+  </div>
+
   <div class="banner-wrap" id="bannerWrap" hidden>
     <div class="banner" id="banner" role="status">
       <span class="banner-icon" id="bannerIcon" aria-hidden="true">🧪</span>
@@ -58,6 +75,7 @@
     <section class="members-board" aria-labelledby="membersTitle">
       <div class="section-head">
         <div>
+          <p class="eyebrow">The Vitrine · AI Member Board</p>
           <h2 id="membersTitle"><span aria-hidden="true">🎯</span> AI 멤버 보드</h2>
           <p class="section-sub">피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈에게 한 번에 지시하고, 지금 누가 어떤 지시를 받아 어디까지 답했는지 한눈에 봐요.</p>
         </div>
@@ -74,6 +92,7 @@
       <section class="card broadcast-card" aria-labelledby="broadcastTitle">
         <div class="card-head card-head-wrap">
           <div>
+            <p class="eyebrow">Concierge Desk · Broadcast</p>
             <h2 id="broadcastTitle"><span aria-hidden="true">📢</span> 통합 지시창</h2>
             <p class="card-sub">지시를 한 번만 입력하면 선택한 AI 모두의 슬롯에 동시에 업무가 배정돼요.</p>
           </div>
@@ -125,6 +144,7 @@
     <section class="card compare-card" id="compareCard" aria-labelledby="compareTitle">
       <div class="card-head card-head-wrap">
         <div>
+          <p class="eyebrow">The Salon Table · Side by Side</p>
           <h2 id="compareTitle"><span aria-hidden="true">⚖️</span> 실시간 비교</h2>
           <p class="card-sub">같은 지시에 대해 AI 멤버들이 남긴 답변을 나란히 비교해요. 지시문을 복사해 각 AI 창에 붙여넣고, 결과를 이 보드에 다시 모아 보세요.</p>
         </div>
@@ -138,7 +158,10 @@
     <div class="layout-row layout-row-bottom">
       <section class="card history-card" aria-labelledby="historyTitle">
         <div class="card-head">
-          <h2 id="historyTitle"><span aria-hidden="true">🗂️</span> 지시 기록</h2>
+          <div>
+            <p class="eyebrow">The Ledger · Instruction Archive</p>
+            <h2 id="historyTitle"><span aria-hidden="true">🗂️</span> 지시 기록</h2>
+          </div>
           <span class="count-pill" id="historyCount">0</span>
         </div>
         <p class="card-sub">지시를 누르면 위 비교 화면에서 다시 볼 수 있어요.</p>
@@ -148,6 +171,7 @@
       <section class="card feed-card" aria-labelledby="feedTitle">
         <div class="card-head card-head-wrap">
           <div>
+            <p class="eyebrow">The Salon Notes · Memo &amp; Briefing</p>
             <h2 id="feedTitle"><span aria-hidden="true">💬</span> 합동 메모 · 브리핑</h2>
             <p class="card-sub">전달사항, 공지, 짧은 코멘트를 실시간으로 나눠요.</p>
           </div>
@@ -180,7 +204,9 @@
   </main>
 
   <footer class="footer">
+    <p class="footer-mark" aria-hidden="true">◆ ◆ ◆</p>
     <p><strong>합동 비서실</strong> · Pickle Joint Office — 한 번의 지시를 여섯 개의 AI와 함께</p>
+    <p class="footer-sub">Private Salon · British Racing Green &amp; Champagne Gold</p>
   </footer>
 
   <!-- 내 프로필 설정 -->
@@ -405,6 +431,6 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="app.js?v=20261216b"></script>
+  <script type="module" src="app.js?v=20261216c"></script>
 </body>
 </html>

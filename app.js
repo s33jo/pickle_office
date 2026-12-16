@@ -41,16 +41,16 @@ const LOCAL_ONLY_FLAG = '1';
    AI 멤버 정의 (기본 6개 + 방에서 추가하는 커스텀 멤버)
    -------------------------------------------------------------------------- */
 const AI_MEMBERS = [
-  { id: 'pickle', name: '피클', emoji: '🥒', color: '#2f8f5b', soft: '#e5f4eb', defaultRole: '비서실장 · 종합 정리' },
-  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#3b82f6', soft: '#dbeafe', defaultRole: '리서치 · 정보 조사' },
-  { id: 'gpt', name: '지피티', emoji: '🤖', color: '#0f9f7f', soft: '#d1fae5', defaultRole: '기획 · 글쓰기' },
-  { id: 'claude', name: '클로드', emoji: '🟠', color: '#d97757', soft: '#ffedd5', defaultRole: '분석 · 검토' },
-  { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#0f8b8d', soft: '#ccfbf1', defaultRole: '실시간 검색 · 출처 정리' },
-  { id: 'muse', name: '뮤즈', emoji: '🎨', color: '#a855f7', soft: '#f3e8ff', defaultRole: '창작 · 아이디어' },
+  { id: 'pickle', name: '피클', emoji: '🥒', color: '#006039', soft: '#e6efe7', defaultRole: '비서실장 · 종합 정리' },
+  { id: 'gemini', name: '제미나이', emoji: '✨', color: '#365c7d', soft: '#e5eaf0', defaultRole: '리서치 · 정보 조사' },
+  { id: 'gpt', name: '지피티', emoji: '🤖', color: '#0b6e5b', soft: '#dfece7', defaultRole: '기획 · 글쓰기' },
+  { id: 'claude', name: '클로드', emoji: '🟠', color: '#a45a38', soft: '#f2e6da', defaultRole: '분석 · 검토' },
+  { id: 'perplexity', name: '퍼플렉시티', emoji: '🧭', color: '#1f6e70', soft: '#ddeae9', defaultRole: '실시간 검색 · 출처 정리' },
+  { id: 'muse', name: '뮤즈', emoji: '🎨', color: '#6e4c63', soft: '#ede3e9', defaultRole: '창작 · 아이디어' },
 ];
 const BUILTIN_IDS = new Set(AI_MEMBERS.map((member) => member.id));
-const CUSTOM_MEMBER_COLOR = '#64748b';
-const CUSTOM_MEMBER_SOFT = '#e2e8f0';
+const CUSTOM_MEMBER_COLOR = '#8a7550';
+const CUSTOM_MEMBER_SOFT = '#efe7d6';
 
 /* --------------------------------------------------------------------------
    상태 메타
@@ -3019,7 +3019,7 @@ async function init() {
 
   const roomLabel = $('#roomCodeLabel');
   if (roomLabel) roomLabel.textContent = state.room;
-  document.title = `합동 비서실 (${state.room}) · Pickle Joint Office`;
+  document.title = `합동 비서실 (${state.room}) · Private Salon`;
 
   bindEvents();
   setMode(state.firebaseConfig ? 'firebase-connecting' : 'demo');
