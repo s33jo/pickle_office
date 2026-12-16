@@ -39,12 +39,12 @@ const CUSTOM_SLOTS_WIDE = [
   { x: 7.4, z: -2.45 },
 ];
 const DESK_SLOTS_COMPACT = [
-  { x: -3.05, z: 3.0 },
+  { x: -2.8, z: 3.0 },
   { x: 0, z: 3.0 },
-  { x: 3.05, z: 3.0 },
-  { x: -3.05, z: -0.5 },
+  { x: 2.8, z: 3.0 },
+  { x: -2.8, z: -0.5 },
   { x: 0, z: -0.5 },
-  { x: 3.05, z: -0.5 },
+  { x: 2.8, z: -0.5 },
 ];
 const CUSTOM_SLOTS_COMPACT = [
   { x: -3.25, z: -4.0 },
@@ -1499,8 +1499,8 @@ function getPose(view) {
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 4.55, 13.9),
-      target: new THREE.Vector3(0, 1.75, -0.7),
+      pos: new THREE.Vector3(0, 6.0, 15.6),
+      target: new THREE.Vector3(0, 1.3, -0.3),
       fov: 56,
     };
   }
