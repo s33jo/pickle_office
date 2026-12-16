@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261216z">
+  <link rel="stylesheet" href="styles.css?v=20261216zz">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -113,12 +113,6 @@
     </nav>
   </section>
 
-  <div class="salon-band" aria-hidden="true">
-    <span class="salon-rule"></span>
-    <p class="salon-motto">Private Salon <span>·</span> Six Minds, One Concierge</p>
-    <span class="salon-rule"></span>
-  </div>
-
   <div class="banner-wrap" id="bannerWrap" hidden>
     <div class="banner" id="banner" role="status">
       <span class="banner-icon" id="bannerIcon" aria-hidden="true">🧪</span>
@@ -127,91 +121,91 @@
     </div>
   </div>
 
-  <main id="main" class="layout">
-    <!-- 1. AI 멤버 보드 (6개 AI + 커스텀) -->
-    <section class="members-board" aria-labelledby="membersTitle">
-      <div class="section-head">
-        <div>
-          <p class="eyebrow">The Vitrine · AI Member Board</p>
-          <h2 id="membersTitle"><span aria-hidden="true">🎯</span> AI 멤버 보드</h2>
-          <p class="section-sub">피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈에게 한 번에 지시하고, 지금 누가 어떤 지시를 받아 어디까지 답했는지 한눈에 봐요.</p>
-        </div>
-        <div class="section-head-actions">
-          <span class="live-pill" title="실시간 동기화"><i class="dot" aria-hidden="true"></i> 실시간</span>
-          <button class="btn btn-ghost btn-sm" id="openManageBtn" type="button"><span aria-hidden="true">⚙️</span> 멤버 관리</button>
-        </div>
-      </div>
-      <div class="member-grid" id="memberGrid" aria-live="polite"></div>
-    </section>
-
-    <!-- 2. 통합 지시창 + 오른쪽 사이드(내 프로필 / 참여 피클) -->
-    <div class="layout-row layout-row-top">
-      <section class="card broadcast-card" aria-labelledby="broadcastTitle">
-        <div class="card-head card-head-wrap">
+  <main id="main" class="layout workspace-layout">
+    <!-- ① 통합 지시창 — 3D 히어로 바로 아래, 화면 전면 -->
+    <section class="card broadcast-card command-panel" aria-labelledby="broadcastTitle">
+      <div class="command-head">
+        <div class="command-title-wrap">
+          <span class="step-badge" aria-hidden="true">1</span>
           <div>
             <p class="eyebrow">Concierge Desk · Broadcast</p>
-            <h2 id="broadcastTitle"><span aria-hidden="true">📢</span> 통합 지시창</h2>
-            <p class="card-sub">지시를 한 번만 입력하면 선택한 AI 모두의 슬롯에 동시에 업무가 배정돼요.</p>
+            <h2 id="broadcastTitle">통합 지시창</h2>
+            <p class="card-sub">지시를 한 번만 입력하면 선택한 AI 모두에게 동시에 업무가 배정돼요.</p>
           </div>
-          <span class="composer-as" id="broadcastAs">프로필을 설정하면 보낸 사람 이름이 남아요</span>
         </div>
+        <span class="composer-as" id="broadcastAs">프로필을 설정하면 보낸 사람 이름이 남아요</span>
+      </div>
 
-        <form class="broadcast-form" id="broadcastForm" novalidate>
-          <label class="sr-only" for="instructionText">지시 내용</label>
-          <textarea class="input instruction-input" id="instructionText" rows="5" maxlength="2000"
-            placeholder="예: 이번 주 팀 회의를 위한 1페이지 브리핑 초안을 만들어 줘. 핵심 이슈 3가지와 다음 주 할 일을 포함해."></textarea>
+      <form class="broadcast-form command-form" id="broadcastForm" novalidate>
+        <label class="sr-only" for="instructionText">지시 내용</label>
+        <textarea class="input instruction-input command-input" id="instructionText" rows="3" maxlength="2000"
+          placeholder="예: 이번 주 팀 회의를 위한 1페이지 브리핑 초안을 만들어 줘. 핵심 이슈 3가지와 다음 주 할 일을 포함해."></textarea>
 
+        <div class="command-row">
           <div class="target-row">
+            <span class="target-row-label">지시 대상 AI</span>
             <div class="target-picks" id="targetPicks" role="group" aria-label="지시 대상 AI"></div>
             <label class="select-all">
               <input type="checkbox" id="selectAllTargets" checked>
               <span>전체 선택</span>
             </label>
           </div>
-
-          <div class="composer-bottom">
-            <span class="char-count" id="instructionCharCount">0 / 2000</span>
-            <button class="btn btn-primary" type="submit" id="broadcastSubmitBtn">6개 AI에게 한 번에 지시하기</button>
-          </div>
-        </form>
-      </section>
-
-      <aside class="side-stack" aria-label="내 프로필과 참여 피클">
-        <section class="card profile-card" aria-labelledby="myProfileTitle">
-          <div class="card-head">
-            <h2 id="myProfileTitle"><span aria-hidden="true">👤</span> 내 피클 프로필</h2>
-            <button class="btn btn-ghost btn-xs" id="editProfileBtn" type="button">수정</button>
-          </div>
-          <div id="myProfileBody" class="profile-body"></div>
-          <div class="status-switch" id="myStatusSwitch" role="group" aria-label="내 상태 변경" hidden></div>
-        </section>
-
-        <section class="card presence-card" aria-labelledby="presenceTitle">
-          <div class="card-head">
-            <h2 id="presenceTitle"><span aria-hidden="true">👥</span> 참여 피클 현황</h2>
-            <span class="count-pill" id="presenceCount" title="현재 접속 중인 피클 수">0</span>
-          </div>
-          <p class="card-sub">지금 이 사무실에 접속해 함께 쓰고 있는 피클(사람)이에요.</p>
-          <ul class="presence-list" id="presenceList" aria-live="polite"></ul>
-        </section>
-      </aside>
-    </div>
-
-    <!-- 3. 실시간 비교 -->
-    <section class="card compare-card" id="compareCard" aria-labelledby="compareTitle">
-      <div class="card-head card-head-wrap">
-        <div>
-          <p class="eyebrow">The Salon Table · Side by Side</p>
-          <h2 id="compareTitle"><span aria-hidden="true">⚖️</span> 실시간 비교</h2>
-          <p class="card-sub">같은 지시에 대해 AI 멤버들이 남긴 답변을 나란히 비교해요. 지시문을 복사해 각 AI 창에 붙여넣고, 결과를 이 보드에 다시 모아 보세요.</p>
         </div>
-        <span class="count-pill" id="compareProgress" title="답변 완료 / 대상 AI 수">0/6</span>
+
+        <div class="composer-bottom command-bottom">
+          <span class="char-count" id="instructionCharCount">0 / 2000</span>
+          <button class="btn btn-primary command-submit" type="submit" id="broadcastSubmitBtn">지시 보내기</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ② 컴팩트 AI 상태 바 — 6개 멤버 한 줄 스트립 -->
+    <section class="members-board member-strip-panel" aria-labelledby="membersTitle">
+      <div class="strip-head">
+        <div class="strip-title-wrap">
+          <span class="step-badge" aria-hidden="true">2</span>
+          <h2 id="membersTitle">AI 상태</h2>
+          <p class="strip-sub">멤버를 누르면 3D에서 집중하고, 아래 답변 카드가 강조돼요.</p>
+        </div>
+        <div class="section-head-actions">
+          <span class="live-pill" title="실시간 동기화"><i class="dot" aria-hidden="true"></i> 실시간</span>
+          <button class="btn btn-ghost btn-sm" id="openManageBtn" type="button"><span aria-hidden="true">⚙️</span> 멤버 관리 · + 커스텀 AI</button>
+        </div>
       </div>
+      <div class="member-grid member-strip" id="memberGrid" aria-live="polite"></div>
+    </section>
+
+    <!-- ③ 답변 비교 보드 — 워크스페이스의 주인공 -->
+    <section class="card compare-card compare-board" id="compareCard" aria-labelledby="compareTitle">
+      <div class="card-head card-head-wrap compare-head">
+        <div class="compare-title-wrap">
+          <span class="step-badge" aria-hidden="true">3</span>
+          <div>
+            <p class="eyebrow">The Salon Table · Side by Side</p>
+            <h2 id="compareTitle">답변 비교 보드</h2>
+            <p class="card-sub">같은 지시에 대한 AI들의 답변을 나란히 비교해요. 빈 슬롯은 접혀 있고, 답변이 있는 카드가 크게 보여요.</p>
+          </div>
+        </div>
+        <div class="compare-tools">
+          <span class="count-pill" id="compareProgress" title="답변 완료 / 대상 AI 수">0/6</span>
+          <div class="segmented segmented-sm compare-filter" id="compareFilter" role="tablist" aria-label="답변 보기 필터">
+            <button class="seg-btn" type="button" role="tab" data-compare-filter="all" aria-selected="true">전체 비교</button>
+            <button class="seg-btn" type="button" role="tab" data-compare-filter="answered" aria-selected="false">답변 있는 AI만</button>
+          </div>
+          <button class="btn btn-ghost btn-sm compare-large-btn" id="compareLargeBtn" type="button" aria-pressed="false" title="답변 글자를 더 크게 보기"><span aria-hidden="true">🔍</span> 크게 보기</button>
+        </div>
+      </div>
+
+      <div class="compare-tabs-wrap">
+        <span class="compare-tabs-label">최근 지시</span>
+        <div class="compare-tabs" id="compareTabs" role="tablist" aria-label="최근 지시 선택"></div>
+      </div>
+
       <div id="compareInstruction" class="compare-instruction"></div>
       <div id="compareGrid" class="compare-grid" aria-live="polite"></div>
     </section>
 
-    <!-- 4. 지시 기록 + 합동 메모 피드 -->
+    <!-- ④ 지시 기록 + 공유 메모 -->
     <div class="layout-row layout-row-bottom">
       <section class="card history-card" aria-labelledby="historyTitle">
         <div class="card-head">
@@ -221,7 +215,7 @@
           </div>
           <span class="count-pill" id="historyCount">0</span>
         </div>
-        <p class="card-sub">지시를 누르면 위 비교 화면에서 다시 볼 수 있어요.</p>
+        <p class="card-sub">지시를 누르면 위 비교 보드에서 다시 볼 수 있어요.</p>
         <ul class="history-list" id="historyList" aria-live="polite"></ul>
       </section>
 
@@ -229,7 +223,7 @@
         <div class="card-head card-head-wrap">
           <div>
             <p class="eyebrow">The Salon Notes · Memo &amp; Briefing</p>
-            <h2 id="feedTitle"><span aria-hidden="true">💬</span> 합동 메모 · 브리핑</h2>
+            <h2 id="feedTitle"><span aria-hidden="true">💬</span> 공유 메모 · 브리핑</h2>
             <p class="card-sub">전달사항, 공지, 짧은 코멘트를 실시간으로 나눠요.</p>
           </div>
         </div>
@@ -258,6 +252,37 @@
         <ul class="note-list" id="noteList" aria-live="polite"></ul>
       </section>
     </div>
+
+    <!-- ⑤ 프로필 · 참여 피클 — 접혀 있는 하단 유틸리티 드로어 -->
+    <details class="utility-drawer" id="utilityDrawer">
+      <summary class="utility-summary">
+        <span class="utility-summary-title"><span aria-hidden="true">👤</span> 내 피클 프로필 · <span aria-hidden="true">👥</span> 참여 피클 현황</span>
+        <span class="utility-summary-meta">
+          <span class="utility-chip" id="utilityProfileSummary">프로필 미설정</span>
+          <span class="utility-chip">참여 피클 <strong id="utilityPresenceCount">0</strong></span>
+          <span class="utility-caret" aria-hidden="true">▾</span>
+        </span>
+      </summary>
+      <div class="side-stack utility-content" aria-label="내 프로필과 참여 피클">
+        <section class="card profile-card" aria-labelledby="myProfileTitle">
+          <div class="card-head">
+            <h2 id="myProfileTitle"><span aria-hidden="true">👤</span> 내 피클 프로필</h2>
+            <button class="btn btn-ghost btn-xs" id="editProfileBtn" type="button">수정</button>
+          </div>
+          <div id="myProfileBody" class="profile-body"></div>
+          <div class="status-switch" id="myStatusSwitch" role="group" aria-label="내 상태 변경" hidden></div>
+        </section>
+
+        <section class="card presence-card" aria-labelledby="presenceTitle">
+          <div class="card-head">
+            <h2 id="presenceTitle"><span aria-hidden="true">👥</span> 참여 피클 현황</h2>
+            <span class="count-pill" id="presenceCount" title="현재 접속 중인 피클 수">0</span>
+          </div>
+          <p class="card-sub">지금 이 사무실에 접속해 함께 쓰고 있는 피클(사람)이에요.</p>
+          <ul class="presence-list" id="presenceList" aria-live="polite"></ul>
+        </section>
+      </div>
+    </details>
   </main>
 
   <footer class="footer">
@@ -489,6 +514,6 @@
   </noscript>
 
   <script type="module" src="scene.js?v=20261216z"></script>
-  <script type="module" src="app.js?v=20261216z"></script>
+  <script type="module" src="app.js?v=20261216zz"></script>
 </body>
 </html>

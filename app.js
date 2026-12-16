@@ -473,6 +473,9 @@ const state = {
   targets: {}, // compose 대상 선택 (명시적으로 false가 아니면 선택 상태)
   selectedInstructionId: null,
   sceneSelectedMemberId: null, // 3D 씬에서 선택한 AI
+  compareHighlightId: null, // 답변 비교 보드에서 강조할 AI
+  compareFilter: 'all', // 'all' | 'answered'
+  compareLarge: false, // 답변 크게 보기
   memberDialog: { memberId: null, instructionId: null },
   feedFilter: 'all',
   backend: null,
@@ -1152,7 +1155,18 @@ async function changeMyStatus(status) {
   showToast(`상태를 ‘${STATUS_META[status].label}’(으)로 바꿨어요.`);
 }
 
+function updateUtilityProfileSummary() {
+  const node = $('#utilityProfileSummary');
+  if (!node) return;
+  const profile = state.profile;
+  node.textContent = profile
+    ? `${profile.name}${profile.owner ? ` · 담당 ${profile.owner}` : ''}`
+    : '프로필 미설정';
+  node.classList.toggle('is-empty', !profile);
+}
+
 function renderMyProfile() {
+  updateUtilityProfileSummary();
   const body = $('#myProfileBody');
   const statusSwitch = $('#myStatusSwitch');
   const editBtn = $('#editProfileBtn');
@@ -1239,6 +1253,8 @@ function renderPresence() {
   });
 
   if (countNode) countNode.textContent = String(entries.length);
+  const utilityCount = $('#utilityPresenceCount');
+  if (utilityCount) utilityCount.textContent = String(entries.length);
 
   if (entries.length === 0) {
     list.replaceChildren(
@@ -1413,6 +1429,21 @@ function buildMemberPrompt(instruction, member) {
   ].join('\n');
 }
 
+async function copyInstructionText(instructionId) {
+  const instruction = instructionId ? getInstructionById(instructionId) : null;
+  if (!instruction) {
+    showToast('복사할 지시가 없어요.', 'error');
+    return false;
+  }
+  const ok = await copyText(instruction.text);
+  if (ok) {
+    showToast('지시문을 복사했어요. 각 AI 창에 붙여넣어 보세요.');
+  } else {
+    showToast('복사하지 못했어요. 지시문을 직접 선택해 복사해 주세요.', 'error');
+  }
+  return ok;
+}
+
 async function copyMemberPrompt(memberId, instructionId = null) {
   const member = getMemberById(memberId);
   if (!member) return false;
@@ -1452,9 +1483,8 @@ function syncTargetControls() {
   const button = $('#broadcastSubmitBtn');
   if (button) {
     if (active.length === 0) button.textContent = '켜진 AI 멤버가 없어요';
-    else if (count === 0) button.textContent = '대상 AI를 선택하세요';
-    else if (count === active.length) button.textContent = `${count}개 AI에게 한 번에 지시하기`;
-    else button.textContent = `${count}개 AI에게 지시하기`;
+    else if (count === 0) button.textContent = '지시 보내기 · 대상 선택';
+    else button.textContent = `지시 보내기 · ${count}개 AI`;
   }
 }
 
@@ -1570,6 +1600,12 @@ async function handleBroadcastSubmit(event) {
 /* --------------------------------------------------------------------------
    AI 멤버 보드 (6개 + 커스텀)
    -------------------------------------------------------------------------- */
+function memberStatusIcon(status) {
+  if (status === 'done') return '✅';
+  if (status === 'working') return '⚡';
+  return '⏳';
+}
+
 function renderMembers() {
   const grid = $('#memberGrid');
   if (!grid) return;
@@ -1579,94 +1615,108 @@ function renderMembers() {
     const { latest, response, status } = getMemberSummary(member.id);
     const statusMeta = MEMBER_STATUS[status];
     const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
-    const updatedAt = (response && response.updatedAt) || (latest && latest.createdAt) || null;
     const hasAnswer = Boolean(answer);
     const sceneSelected = state.sceneSelectedMemberId === member.id;
+    const compareHighlighted = state.compareHighlightId === member.id;
 
     return h(
       'article',
       {
-        class: `member-card mstatus-${status}${member.enabled ? '' : ' is-disabled'}${sceneSelected ? ' is-scene-selected' : ''}`,
+        class: `member-card compact-member mstatus-${status}${member.enabled ? '' : ' is-disabled'}${sceneSelected ? ' is-scene-selected' : ''}${compareHighlighted ? ' is-compare-highlighted' : ''}`,
         dataset: { memberId: member.id },
-        'aria-current': sceneSelected ? 'true' : undefined,
+        'aria-current': compareHighlighted ? 'true' : undefined,
         style: memberStyle(member),
+        tabindex: '0',
+        role: 'button',
+        title: `${member.name} — 3D에서 집중 보기 · 아래 답변 카드 강조`,
+        on: {
+          click: (event) => {
+            if (event.target.closest('button')) return;
+            selectMemberFromStrip(member.id);
+          },
+          keydown: (event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              selectMemberFromStrip(member.id);
+            }
+          },
+        },
       },
       h(
-        'header',
-        { class: 'member-head' },
-        h('span', { class: 'member-avatar', 'aria-hidden': 'true' }, member.emoji),
+        'div',
+        { class: 'cm-top' },
+        h('span', { class: 'member-avatar cm-avatar', 'aria-hidden': 'true' }, member.emoji),
         h(
           'div',
-          { class: 'member-title' },
+          { class: 'cm-title' },
           h('h3', {}, member.name),
           h('p', { class: 'member-role' }, member.role),
         ),
-        member.enabled
-          ? h('span', { class: `badge member-status ${statusMeta.cls}` }, statusMeta.label)
-          : h('span', { class: 'badge member-status mstatus-off' }, '꺼짐'),
-      ),
-      h(
-        'div',
-        { class: 'member-block' },
-        h('span', { class: 'member-label' }, '최근 지시'),
-        latest
-          ? h('p', { class: 'member-instruction', title: latest.text }, latest.text)
-          : h('p', { class: 'member-placeholder' }, member.enabled ? '아직 받은 지시가 없어요.' : '멤버 관리에서 꺼 둔 멤버예요.'),
-        latest ? h('p', { class: 'member-time' }, '받은 시각 ', timeNode(latest.createdAt, '')) : null,
-      ),
-      h(
-        'div',
-        { class: 'member-block' },
-        h('span', { class: 'member-label' }, '답변 / 결과 요약'),
-        hasAnswer
-          ? h('p', { class: 'member-answer', title: excerpt(answer, 400) }, excerpt(answer, 140))
-          : h(
-              'p',
-              { class: 'member-placeholder' },
-              status === 'working'
-                ? '작업 중이에요. 아직 답변이 없어요.'
-                : status === 'done'
-                  ? '답변완료로 표시됐지만 저장된 내용이 없어요.'
-                  : '아직 답변이 없어요.',
-            ),
-      ),
-      h(
-        'div',
-        { class: 'member-foot' },
-        h('span', { class: 'member-updated' }, updatedAt ? timeNode(updatedAt, '') : ''),
         h(
-          'div',
-          { class: 'member-actions' },
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'btn btn-ghost btn-xs scene-jump-btn',
-              title: '3D 오피스에서 이 AI의 책상으로 이동',
-              on: { click: () => focusSceneMember(member.id) },
+          'button',
+          {
+            type: 'button',
+            class: 'cm-3d-btn',
+            title: `${member.name} 3D에서 집중 보기`,
+            'aria-label': `${member.name} 3D에서 집중 보기`,
+            on: {
+              click: (event) => {
+                event.stopPropagation();
+                focusSceneMember(member.id);
+              },
             },
-            '🪑 3D에서 보기',
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'btn btn-ghost btn-xs',
-              disabled: !latest,
-              title: latest ? `${member.name}에 붙여넣을 지시문 복사` : '아직 복사할 지시가 없어요',
-              on: { click: () => copyMemberPrompt(member.id) },
+          },
+          '3D',
+        ),
+      ),
+      h(
+        'div',
+        { class: 'cm-status-row' },
+        member.enabled
+          ? h(
+              'span',
+              { class: `badge member-status cm-status ${statusMeta.cls}` },
+              h('span', { class: 'cm-status-icon', 'aria-hidden': 'true' }, memberStatusIcon(status)),
+              statusMeta.label,
+            )
+          : h('span', { class: 'badge member-status cm-status mstatus-off' }, '꺼짐'),
+        hasAnswer ? h('span', { class: 'cm-answer-flag' }, '답변 있음') : null,
+      ),
+      h(
+        'div',
+        { class: 'cm-actions' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `cm-action-btn${hasAnswer ? '' : ' is-primary'}`,
+            title: hasAnswer ? `${member.name} 답변 수정` : `${member.name} 답변 직접 입력`,
+            on: {
+              click: (event) => {
+                event.stopPropagation();
+                openMemberDialog(member.id);
+              },
             },
-            '📋 지시문 복사',
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'btn btn-primary btn-xs',
-              on: { click: () => openMemberDialog(member.id) },
+          },
+          hasAnswer ? '✍️ 수정' : '✍️ 답변',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'cm-action-btn cm-copy-btn',
+            disabled: !latest,
+            title: latest ? `${member.name}용 지시문 복사` : '아직 복사할 지시가 없어요',
+            'aria-label': `${member.name}용 지시문 복사`,
+            on: {
+              click: (event) => {
+                event.stopPropagation();
+                copyMemberPrompt(member.id);
+              },
             },
-            hasAnswer ? '✍️ 답변 수정' : '✍️ 답변 작성',
-          ),
+          },
+          '📋',
         ),
       ),
     );
@@ -1733,10 +1783,49 @@ function focusSceneMember(memberId) {
   }
 }
 
+function focusCompareOnMember(memberId) {
+  const member = getMemberById(memberId);
+  if (!member) return;
+  state.compareHighlightId = memberId;
+
+  const all = sortInstructionsDesc(instructionList());
+  const current = all.find((ins) => ins.id === state.selectedInstructionId) || all[0] || null;
+  let selected = current;
+  if (!selected || !(selected.targets && selected.targets[memberId])) {
+    const latestForMember = all.find((ins) => ins.targets && ins.targets[memberId]);
+    if (latestForMember) {
+      state.selectedInstructionId = latestForMember.id;
+      selected = latestForMember;
+    }
+  }
+
+  // ‘답변 있는 AI만’ 필터 때문에 강조할 카드가 숨겨지지 않게 한다
+  if (state.compareFilter === 'answered') {
+    const response = selected ? getResponse(selected.id, memberId) : null;
+    const hasAnswer = Boolean(response && typeof response.answer === 'string' && response.answer.trim());
+    if (!hasAnswer) state.compareFilter = 'all';
+  }
+}
+
+function selectMemberFromStrip(memberId) {
+  const member = getMemberById(memberId);
+  if (!member) return;
+  focusCompareOnMember(memberId);
+  focusSceneMember(memberId);
+  renderMembers();
+  renderCompare();
+  renderHistory();
+}
+
 window.addEventListener('pickle-office:scene-select', (event) => {
   const id = event && event.detail && event.detail.id ? String(event.detail.id) : null;
   state.sceneSelectedMemberId = id;
   applySceneSelectionHighlight(id);
+  if (id) {
+    focusCompareOnMember(id);
+    renderMembers();
+    renderCompare();
+  }
 });
 
 window.addEventListener('pickle-office:scene-ready', () => {
@@ -1770,6 +1859,27 @@ function renderCompareSlot(instruction, member) {
   const answer = response && typeof response.answer === 'string' ? response.answer.trim() : '';
   const updatedAt = (response && response.updatedAt) || (isTarget ? instruction.createdAt : null);
   const updatedBy = response && response.updatedBy ? response.updatedBy : '';
+  const highlighted = state.compareHighlightId === member.id;
+  const highlightClass = highlighted ? ' is-highlighted' : '';
+  const isAnswered = Boolean(answer);
+
+  let badgeLabel = statusMeta.label;
+  let badgeIcon = memberStatusIcon(statusKey);
+  let badgeCls = statusMeta.cls;
+  if (isAnswered) {
+    badgeLabel = '답변 완료';
+    badgeIcon = '✅';
+    badgeCls = 'mstatus-done';
+  } else if (statusKey === 'working') {
+    badgeLabel = '작업중';
+    badgeIcon = '⚡';
+  } else if (statusKey === 'done') {
+    badgeLabel = '답변완료';
+    badgeIcon = '✅';
+  } else {
+    badgeLabel = '대기중';
+    badgeIcon = '⏳';
+  }
 
   const header = h(
     'header',
@@ -1782,14 +1892,24 @@ function renderCompareSlot(instruction, member) {
       h('p', { class: 'slot-role' }, member.role),
     ),
     isTarget
-      ? h('span', { class: `badge member-status ${statusMeta.cls}` }, statusMeta.label)
+      ? h(
+          'span',
+          { class: `badge member-status slot-status-badge ${badgeCls}` },
+          h('span', { class: 'cm-status-icon', 'aria-hidden': 'true' }, badgeIcon),
+          badgeLabel,
+        )
       : h('span', { class: 'badge member-status mstatus-off' }, '대상 아님'),
   );
 
   if (!isTarget) {
     return h(
       'article',
-      { class: 'compare-slot is-off', dataset: { memberId: member.id }, style: memberStyle(member) },
+      {
+        class: `compare-slot is-off is-off-slot${highlightClass}`,
+        dataset: { memberId: member.id },
+        'aria-current': highlighted ? 'true' : undefined,
+        style: memberStyle(member),
+      },
       header,
       h('p', { class: 'slot-off' }, '이 지시의 대상이 아니에요.'),
     );
@@ -1808,28 +1928,76 @@ function renderCompareSlot(instruction, member) {
   );
   statusSelect.value = statusKey;
 
+  if (!isAnswered) {
+    // 빈 슬롯은 콤팩트하게 — 답변이 있는 카드가 눈에 띄도록
+    return h(
+      'article',
+      {
+        class: `compare-slot is-empty-slot mstatus-${statusKey}${highlightClass}`,
+        dataset: { memberId: member.id },
+        'aria-current': highlighted ? 'true' : undefined,
+        style: memberStyle(member),
+      },
+      header,
+      h(
+        'div',
+        { class: 'slot-empty-row' },
+        h(
+          'p',
+          { class: 'slot-empty-short' },
+          statusKey === 'working' ? '⚡ 작업 중 · 아직 답변이 없어요' : '아직 답변이 없어요',
+        ),
+        h(
+          'div',
+          { class: 'slot-empty-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-primary btn-xs slot-direct-btn',
+              on: { click: () => openMemberDialog(member.id, instruction.id) },
+            },
+            '✍️ 직접 입력',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-ghost btn-xs slot-copy-btn',
+              title: `${member.name}에 붙여넣을 지시문 복사`,
+              'aria-label': `${member.name}용 지시문 복사`,
+              on: { click: () => copyMemberPrompt(member.id, instruction.id) },
+            },
+            '📋',
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'slot-actions slot-actions-compact' },
+        statusSelect,
+        h('span', { class: 'slot-meta slot-meta-inline' }, timeNode(updatedAt, '')),
+      ),
+    );
+  }
+
+  // 답변이 있는 카드 — 크게, 또렷하게
   return h(
     'article',
-    { class: `compare-slot mstatus-${statusKey}`, dataset: { memberId: member.id }, style: memberStyle(member) },
+    {
+      class: `compare-slot has-answer mstatus-${statusKey}${highlightClass}`,
+      dataset: { memberId: member.id },
+      'aria-current': highlighted ? 'true' : undefined,
+      style: memberStyle(member),
+    },
     header,
-    h(
-      'div',
-      { class: 'slot-answer' },
-      answer
-        ? h('p', { class: 'slot-answer-text' }, answer)
-        : h(
-            'p',
-            { class: 'slot-answer-empty' },
-            statusKey === 'working'
-              ? '작업 중이에요. 아직 답변이 없어요. 결과가 나오면 ‘답변 작성’에 붙여넣어 주세요.'
-              : '아직 답변이 없어요. ‘지시문 복사’로 복사해 AI 창에 붙여넣고, 결과를 ‘답변 작성’에 남겨 보세요.',
-          ),
-    ),
+    h('div', { class: 'slot-answer' }, h('p', { class: 'slot-answer-text' }, answer)),
     h(
       'div',
       { class: 'slot-meta' },
       h('span', {}, '업데이트 ', timeNode(updatedAt, '')),
       updatedBy ? h('span', {}, '· ', updatedBy) : null,
+      h('span', { class: 'slot-char-count' }, `${answer.length.toLocaleString('ko-KR')}자`),
     ),
     h(
       'div',
@@ -1842,11 +2010,12 @@ function renderCompareSlot(instruction, member) {
           'button',
           {
             type: 'button',
-            class: 'btn btn-ghost btn-xs',
+            class: 'btn btn-ghost btn-xs slot-copy-btn',
             title: `${member.name}에 붙여넣을 지시문 복사`,
+            'aria-label': `${member.name}용 지시문 복사`,
             on: { click: () => copyMemberPrompt(member.id, instruction.id) },
           },
-          '📋 지시문 복사',
+          '📋',
         ),
         h(
           'button',
@@ -1855,11 +2024,55 @@ function renderCompareSlot(instruction, member) {
             class: 'btn btn-primary btn-xs',
             on: { click: () => openMemberDialog(member.id, instruction.id) },
           },
-          answer ? '✍️ 답변 수정' : '✍️ 답변 작성',
+          '✍️ 답변 수정',
         ),
       ),
     ),
   );
+}
+
+function renderCompareTabs(all, selectedId) {
+  const host = $('#compareTabs');
+  if (!host) return;
+  if (!all.length) {
+    host.replaceChildren();
+    return;
+  }
+  host.replaceChildren(
+    ...all.map((ins) => {
+      const targets = targetsOf(ins);
+      const stats = responseStats(ins);
+      const active = ins.id === selectedId;
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `compare-tab${active ? ' is-active' : ''}${stats.done > 0 ? ' has-answer' : ''}`,
+          role: 'tab',
+          'aria-selected': String(active),
+          title: ins.text,
+          on: { click: () => selectInstruction(ins.id) },
+        },
+        h('span', { class: 'compare-tab-emojis', 'aria-hidden': 'true' }, targets.map((member) => member.emoji).join('') || '—'),
+        h('span', { class: 'compare-tab-text' }, excerpt(ins.text, 34)),
+        h('span', { class: 'compare-tab-progress' }, `${stats.done}/${stats.total}`),
+      );
+    }),
+  );
+}
+
+function syncCompareControls() {
+  const card = $('#compareCard');
+  if (card) card.classList.toggle('is-large', Boolean(state.compareLarge));
+  for (const btn of $$('[data-compare-filter]')) {
+    btn.setAttribute('aria-selected', String(btn.dataset.compareFilter === state.compareFilter));
+  }
+  const largeBtn = $('#compareLargeBtn');
+  if (largeBtn) {
+    largeBtn.setAttribute('aria-pressed', String(Boolean(state.compareLarge)));
+    largeBtn.classList.toggle('is-active', Boolean(state.compareLarge));
+    largeBtn.textContent = state.compareLarge ? '🔍 작게 보기' : '🔍 크게 보기';
+  }
 }
 
 function renderCompare() {
@@ -1868,10 +2081,13 @@ function renderCompare() {
   const progress = $('#compareProgress');
   if (!box || !grid) return;
 
+  syncCompareControls();
+
   const all = sortInstructionsDesc(instructionList());
   if (all.length === 0) {
     if (progress) progress.textContent = '0/6';
     box.replaceChildren();
+    renderCompareTabs([], null);
     const isDemo = state.mode === 'demo' || state.mode === 'demo-fallback';
     grid.replaceChildren(
       h(
@@ -1879,7 +2095,7 @@ function renderCompare() {
         { class: 'empty compare-empty' },
         h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '📢'),
         h('strong', {}, '아직 보낸 지시가 없어요'),
-        h('p', {}, '위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 한 번에 보내 보세요. 6개 AI의 답변이 여기에 나란히 모여요.'),
+        h('p', {}, '맨 위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 ‘지시 보내기’를 눌러 보세요. 6개 AI의 답변이 여기에 나란히 모여요.'),
         h(
           'div',
           { class: 'empty-actions' },
@@ -1902,6 +2118,8 @@ function renderCompare() {
   const stats = responseStats(selected);
   if (progress) progress.textContent = `${stats.done}/${stats.total}`;
 
+  renderCompareTabs(all, selected.id);
+
   box.replaceChildren(
     h(
       'div',
@@ -1909,38 +2127,107 @@ function renderCompare() {
       h(
         'div',
         { class: 'instruction-bubble-head' },
-        h('span', { class: 'instruction-badge' }, '선택한 지시'),
         h(
-          'span',
-          { class: 'instruction-targets', title: `대상: ${targets.map((member) => member.name).join(', ') || '없음'}` },
-          targets.map((member) => member.emoji).join(' ') || '—',
+          'div',
+          { class: 'instruction-bubble-main' },
+          h('span', { class: 'instruction-badge' }, '📌 선택한 지시'),
+          h(
+            'span',
+            { class: 'instruction-targets', title: `대상: ${targets.map((member) => member.name).join(', ') || '없음'}` },
+            targets.map((member) => member.emoji).join(' ') || '—',
+          ),
+          h(
+            'span',
+            { class: 'instruction-by' },
+            `${selected.createdBy || '—'} · `,
+            timeNode(selected.createdAt, ''),
+          ),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-primary btn-sm instruction-copy-btn',
+            on: { click: () => copyInstructionText(selected.id) },
+          },
+          '📋 지시문 복사',
         ),
       ),
       h('p', { class: 'instruction-text' }, selected.text),
       h(
         'div',
         { class: 'instruction-meta' },
-        h('span', {}, '보낸 사람 ', h('strong', {}, selected.createdBy || '—')),
-        h('span', {}, '· ', timeNode(selected.createdAt, '')),
-        h('span', {}, `· 대상 ${targets.length}개 AI`),
+        h('span', {}, `대상 ${targets.length}개 AI`),
         h('span', {}, `· 답변 완료 ${stats.done}/${stats.total}`),
+        stats.working ? h('span', {}, `· 작업중 ${stats.working}`) : null,
+        h('span', { class: 'instruction-meta-hint' }, '지시문을 복사해 각 AI 창에 붙여넣고, 결과를 ‘직접 입력’에 붙여넣으세요.'),
       ),
     ),
   );
 
+  // ‘답변 있는 AI만’ 필터에서 강조할 멤버의 카드가 숨겨지지 않도록
+  if (state.compareFilter === 'answered' && state.compareHighlightId) {
+    const hlResponse = getResponse(selected.id, state.compareHighlightId);
+    const hlHasAnswer = Boolean(hlResponse && typeof hlResponse.answer === 'string' && hlResponse.answer.trim());
+    if (!hlHasAnswer) {
+      state.compareFilter = 'all';
+      syncCompareControls();
+    }
+  }
+
   const roster = getRoster();
-  const visible = roster.filter(
+  const baseVisible = roster.filter(
     (member) => member.enabled || Boolean(selected.targets && selected.targets[member.id]),
   );
 
-  if (visible.length === 0) {
+  if (baseVisible.length === 0) {
     grid.replaceChildren(
       h(
         'div',
         { class: 'empty compare-empty' },
         h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '🤖'),
         h('strong', {}, '켜진 AI 멤버가 없어요'),
-        h('p', {}, 'AI 멤버 보드의 ‘멤버 관리’에서 멤버를 켜면 여기에 답변 슬롯이 나타나요.'),
+        h('p', {}, 'AI 상태 바의 ‘멤버 관리’에서 멤버를 켜면 여기에 답변 슬롯이 나타나요.'),
+      ),
+    );
+    return;
+  }
+
+  let visible = baseVisible;
+  if (state.compareFilter === 'answered') {
+    visible = baseVisible.filter((member) => {
+      if (!(selected.targets && selected.targets[member.id])) return false;
+      const response = getResponse(selected.id, member.id);
+      return Boolean(response && typeof response.answer === 'string' && response.answer.trim());
+    });
+  }
+
+  if (visible.length === 0) {
+    grid.replaceChildren(
+      h(
+        'div',
+        { class: 'empty compare-empty compare-empty-filtered' },
+        h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '✅'),
+        h('strong', {}, '이 지시에는 아직 답변이 있는 AI가 없어요'),
+        h('p', {}, '빈 슬롯에서 ‘직접 입력’을 눌러 AI가 돌려준 답변을 남겨 보세요.'),
+        h(
+          'div',
+          { class: 'empty-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-ghost btn-sm',
+              on: {
+                click: () => {
+                  state.compareFilter = 'all';
+                  renderCompare();
+                },
+              },
+            },
+            '전체 비교로 보기',
+          ),
+        ),
       ),
     );
     return;
@@ -3002,6 +3289,23 @@ function bindEvents() {
   on('#modeButton', 'click', openDbDialog);
   on('#roomButton', 'click', openRoomDialog);
   on('#openManageBtn', 'click', openManageDialog);
+
+  const compareFilter = $('#compareFilter');
+  if (compareFilter) {
+    compareFilter.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-compare-filter]');
+      if (!btn) return;
+      const next = btn.dataset.compareFilter === 'answered' ? 'answered' : 'all';
+      if (state.compareFilter === next) return;
+      state.compareFilter = next;
+      renderCompare();
+    });
+  }
+  on('#compareLargeBtn', 'click', () => {
+    state.compareLarge = !state.compareLarge;
+    renderCompare();
+  });
+
   on('#sceneScrollBtn', 'click', () => {
     const main = $('#main');
     if (main && typeof main.scrollIntoView === 'function') main.scrollIntoView({ behavior: 'smooth', block: 'start' });
