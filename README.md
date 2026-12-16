@@ -62,7 +62,10 @@ python3 -m http.server 8080
 
 ## 2. GitHub Pages 배포
 
-이미 `s33jo/pickle_office` 저장소의 `main` 브랜치 루트(`/`)로 배포되어 있어요: <https://s33jo.github.io/pickle_office/>
+이미 배포되어 있어요: <https://s33jo.github.io/pickle_office/>
+
+- 저장소의 `main` 브랜치와 **같은 내용의 `gh-pages` 브랜치**가 함께 있으며, 현재 Pages 게시 소스는 `gh-pages` 루트(`/`)로 설정되어 있어요. (`gh-pages` 브랜치가 있으면 GitHub Pages가 자동으로 켜지기 때문이에요.)
+- 게시 소스를 `main` / `/ (root)`로 바꾸고 싶다면 **Settings → Pages → Build and deployment → Branch**에서 `main` / `/ (root)`를 고르고 **Save**하면 돼요. (둘 중 어느 쪽을 골라도 사이트 내용은 같아요. 앞으로 수정할 때는 두 브랜치를 함께 업데이트하거나, `main`으로 바꾼 뒤 `gh-pages` 브랜치는 지워도 돼요.)
 
 ### 새로 배포하거나 다시 설정할 때
 
