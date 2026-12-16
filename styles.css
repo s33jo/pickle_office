@@ -697,13 +697,16 @@ code {
 }
 .section-head h2::before,
 .card-head h2::before {
-  content: "◆";
-  font-family: var(--font-sans);
-  font-size: 7px;
-  line-height: 1;
-  color: var(--gold-600);
-  flex: none;
-  transform: translateY(-2px);
+  content: none;
+}
+
+.section-head h2,
+.card-head h2 {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 8 4 4 8 0 4Z' fill='%23c8a253'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 3px;
+  background-size: 7px 7px;
+  padding-left: 15px;
 }
 .section-sub {
   margin-top: 6px;
