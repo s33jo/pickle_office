@@ -1731,7 +1731,7 @@ function makeMercedesTip(len, width, thick, mat, lumeMat) {
 function buildBracelet(spec, M) {
   const g = new THREE.Group();
   const kind = spec.bracelet;
-  const rows = 7;
+  const rows = 8;
 
   const pathPoint = (t, dir) => {
     const y = 0.098 + 0.132 * Math.sin((t * Math.PI) / 2);
@@ -2051,9 +2051,9 @@ function buildWatchDisplay(member) {
   pad.rotation.x = Math.PI / 2;
   pad.position.z = -0.042;
   cradle.add(pad);
-  const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.034, 20, 60, Math.PI * 1.62), M.velvetTrim);
+  const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.034, 20, 60, Math.PI * 1.45), M.velvetTrim);
   // 링의 벌어진 부분(시계가 얹히는 홈)이 아래쪽을 향하도록 돌린다
-  cushion.rotation.z = 4.712 - (Math.PI * 1.62) / 2;
+  cushion.rotation.z = 4.712 - (Math.PI * 1.45) / 2;
   cushion.scale.set(1, 1, 0.60);
   cushion.position.z = -0.040;
   cradle.add(cushion);
@@ -2064,7 +2064,7 @@ function buildWatchDisplay(member) {
 
   // 워치
   const watch = buildRolexWatch(spec, M, env);
-  watch.root.position.z = 0.012;
+  watch.root.position.z = 0.030;
   watch.root.scale.setScalar(1.08);
   cradle.add(watch.root);
   textures.push(...watch.textures);
