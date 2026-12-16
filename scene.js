@@ -55,7 +55,7 @@ const CUSTOM_SLOTS_COMPACT = [
   { x: 4.35, z: -6.0 },
 ];
 
-const ROOM = { halfW: 11, backZ: -6.8, frontZ: 6.8, glassH: 3.5 };
+const ROOM = { halfW: 11, backZ: -6.8, frontZ: 6.8, floorFront: 12, glassH: 3.5 };
 
 /* --------------------------------------------------------------------------
    DOM
@@ -615,22 +615,24 @@ function buildCity() {
 }
 
 function buildRoom() {
-  const { halfW, backZ, frontZ } = ROOM;
+  const { halfW, backZ, frontZ, floorFront } = ROOM;
+  const floorDepth = floorFront - backZ;
+  const floorMidZ = (backZ + floorFront) / 2;
   const depth = frontZ - backZ;
   const midZ = (backZ + frontZ) / 2;
 
-  // 바닥 슬래브
+  // 바닥 슬래브 (카메라 쪽으로 앞마당까지 넓게) — 아래로 도시가 비치지 않도록
   const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(halfW * 2 + 0.6, 0.4, depth + 0.6),
+    new THREE.BoxGeometry(halfW * 2 + 0.6, 0.4, floorDepth + 0.6),
     new THREE.MeshStandardMaterial({ color: 0x071d1a, roughness: 0.65, metalness: 0.35 }),
   );
-  slab.position.set(0, -0.21, midZ);
+  slab.position.set(0, -0.21, floorMidZ);
   scene.add(slab);
 
   // 반사 바닥 (데스크톱) 또는 광택 바닥 (모바일)
   if (!isCompact) {
     try {
-      reflector = new Reflector(new THREE.PlaneGeometry(halfW * 2, depth), {
+      reflector = new Reflector(new THREE.PlaneGeometry(halfW * 2, floorDepth), {
         clipBias: 0.003,
         textureWidth: 1024,
         textureHeight: 512,
@@ -638,7 +640,7 @@ function buildRoom() {
         multisample: 2,
       });
       reflector.rotation.x = -Math.PI / 2;
-      reflector.position.set(0, 0.002, midZ);
+      reflector.position.set(0, 0.002, floorMidZ);
       scene.add(reflector);
     } catch (err) {
       reflector = null;
@@ -646,17 +648,17 @@ function buildRoom() {
   }
   if (!reflector) {
     const gloss = new THREE.Mesh(
-      new THREE.PlaneGeometry(halfW * 2, depth),
+      new THREE.PlaneGeometry(halfW * 2, floorDepth),
       new THREE.MeshStandardMaterial({ color: 0x0a2723, roughness: 0.16, metalness: 0.55 }),
     );
     gloss.rotation.x = -Math.PI / 2;
-    gloss.position.set(0, 0.002, midZ);
+    gloss.position.set(0, 0.002, floorMidZ);
     scene.add(gloss);
   }
 
   // 대리석 타일 오버레이 (반사를 은은하게 눌러주고 골드 인레이를 얹는다)
   const overlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(halfW * 2, depth),
+    new THREE.PlaneGeometry(halfW * 2, floorDepth),
     new THREE.MeshBasicMaterial({
       map: floorTex,
       transparent: true,
@@ -665,7 +667,7 @@ function buildRoom() {
     }),
   );
   overlay.rotation.x = -Math.PI / 2;
-  overlay.position.set(0, 0.012, midZ);
+  overlay.position.set(0, 0.012, floorMidZ);
   overlay.renderOrder = 1;
   scene.add(overlay);
 
@@ -683,13 +685,16 @@ function buildRoom() {
   backTrim.position.set(0, 0.03, backZ);
   scene.add(backTrim);
   for (const side of [-1, 1]) {
-    const sideTrim = new THREE.Mesh(new THREE.BoxGeometry(0.1, trimH, depth + 0.1), goldMat);
-    sideTrim.position.set(side * halfW, 0.03, midZ);
+    const sideTrim = new THREE.Mesh(new THREE.BoxGeometry(0.1, trimH, floorDepth + 0.1), goldMat);
+    sideTrim.position.set(side * halfW, 0.03, floorMidZ);
     scene.add(sideTrim);
   }
   const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.1, trimH, 0.1), goldMat);
-  frontTrim.position.set(0, 0.03, frontZ);
+  frontTrim.position.set(0, 0.028, frontZ);
   scene.add(frontTrim);
+  const apronTrim = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.1, trimH, 0.1), goldMat);
+  apronTrim.position.set(0, 0.026, floorFront - 0.05);
+  scene.add(apronTrim);
 
   // 유리 커튼월 (뒤 + 좌우)
   const glassMat = new THREE.MeshPhysicalMaterial({

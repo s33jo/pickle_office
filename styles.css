@@ -3233,8 +3233,8 @@ body {
 .scene-stage {
   position: relative;
   width: 100%;
-  height: clamp(620px, 84vh, 940px);
-  height: clamp(620px, 84svh, 940px);
+  height: clamp(540px, 74vh, 880px);
+  height: clamp(540px, 74svh, 880px);
   overflow: hidden;
   background:
     radial-gradient(70% 50% at 50% 82%, rgba(120, 78, 96, 0.55), rgba(20, 25, 38, 0) 70%),
@@ -4177,7 +4177,7 @@ code {
    -------------------------------------------------------------------------- */
 @media (max-width: 900px) {
   .scene-stage {
-    height: clamp(600px, 82svh, 860px);
+    height: clamp(520px, 74svh, 820px);
   }
 }
 
@@ -4219,8 +4219,8 @@ code {
     border-radius: 10px;
   }
   .scene-stage {
-    height: clamp(560px, 78svh, 780px);
-    height: clamp(560px, 78svh, 780px);
+    height: clamp(500px, 74svh, 720px);
+    height: clamp(500px, 74svh, 720px);
   }
   .scene-hint {
     display: none;
