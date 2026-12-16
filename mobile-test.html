@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>모바일 검증 · 390×844</title>
+  <style>
+    body { margin: 0; background: #0b1016; color: #cbd5e1; font-family: system-ui, sans-serif; }
+    .wrap { display: flex; gap: 18px; align-items: flex-start; padding: 16px; }
+    .frame {
+      width: 390px; height: 844px; border: 0; border-radius: 14px; background: #000;
+      box-shadow: 0 0 0 2px #334155, 0 24px 60px -20px #000; flex: none;
+    }
+    .readout { font-size: 13px; line-height: 1.7; padding: 10px 14px; border-radius: 10px; background: #131c26; border: 1px solid #334155; }
+    .readout b { color: #fde68a; }
+    code { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <iframe id="phone" class="frame" src="./?room=widnow0161" title="모바일 390×844"></iframe>
+    <div class="readout" id="readout">측정 중…</div>
+  </div>
+  <script>
+    const phone = document.getElementById('phone');
+    const readout = document.getElementById('readout');
+    function measure() {
+      try {
+        const doc = phone.contentDocument;
+        const de = doc.documentElement;
+        const wide = [];
+        doc.querySelectorAll('*').forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && (r.right > de.clientWidth + 1 || r.left < -1)) {
+            wide.push((el.className || el.tagName) + ' w=' + Math.round(r.width));
+          }
+        });
+        readout.innerHTML = [
+          'innerWidth <b>' + phone.contentWindow.innerWidth + '</b>',
+          'clientWidth <code>' + de.clientWidth + '</code>',
+          'scrollWidth <code>' + de.scrollWidth + '</code>',
+          '가로 넘침 요소 <b>' + wide.length + '</b>',
+          wide.slice(0, 6).join(' / '),
+          '오류 <b>' + ((phone.contentWindow.__pickleErrors || []).length) + '</b>',
+          ((phone.contentWindow.__pickleErrors || []).slice(0, 3).join(' | ')),
+        ].join('<br>');
+      } catch (err) {
+        readout.textContent = '측정 실패: ' + err.message;
+      }
+    }
+    phone.addEventListener('load', () => { setTimeout(measure, 1500); setTimeout(measure, 6000); });
+    setInterval(measure, 3000);
+  </script>
+</body>
+</html>
