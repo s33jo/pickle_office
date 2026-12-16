@@ -141,6 +141,16 @@ const TIME_PALETTES = {
     windowTint: 0xffffff,
     cityRoof: 0x8fa6b6,
     ambientHalo: 0.35,
+    forestFog: 0xcfe3d8,
+    forestFogNear: 20,
+    forestFogFar: 152,
+    ridgeFar: 0xa6bfb0,
+    ridgeMid: 0x5d8a70,
+    treeDark: 0x1f4e36,
+    forestGround: 0x2c5a41,
+    mist: 0xe9f3ec,
+    mistOpacity: 0.34,
+    firefly: 0,
   },
   sunset: {
     skyTop: 0x2b2240,
@@ -164,6 +174,16 @@ const TIME_PALETTES = {
     windowTint: 0xffd6b8,
     cityRoof: 0x0d1522,
     ambientHalo: 0.92,
+    forestFog: 0x4a3a4e,
+    forestFogNear: 18,
+    forestFogFar: 120,
+    ridgeFar: 0x815d76,
+    ridgeMid: 0x47344a,
+    treeDark: 0x22312a,
+    forestGround: 0x20342b,
+    mist: 0xd9a494,
+    mistOpacity: 0.28,
+    firefly: 0.35,
   },
   night: {
     skyTop: 0x050a18,
@@ -187,6 +207,16 @@ const TIME_PALETTES = {
     windowTint: 0xffffff,
     cityRoof: 0x080e18,
     ambientHalo: 1.18,
+    forestFog: 0x0a1422,
+    forestFogNear: 16,
+    forestFogFar: 104,
+    ridgeFar: 0x16253c,
+    ridgeMid: 0x0b1726,
+    treeDark: 0x06110f,
+    forestGround: 0x08150f,
+    mist: 0x25414f,
+    mistOpacity: 0.22,
+    firefly: 0.9,
   },
 };
 
@@ -202,6 +232,21 @@ const cityMeshes = []; // { mesh, variant } — 낮에는 밝은 창문 텍스�
 const roofMeshes = [];
 let nightRoofMat = null;
 let dayRoofMat = null;
+
+/* --------------------------------------------------------------------------
+   창밖 배경 — 🌲 숲속뷰(기본) / 🌃 도시뷰(선택)
+   -------------------------------------------------------------------------- */
+const BACKDROP_KEY = 'pickleOffice.backdrop';
+const BACKDROPS = ['forest', 'city'];
+const backdrop = { mode: 'forest' };
+let cityGroup = null;
+let forestGroup = null;
+const forestMats = {}; // ground · ridgeFar · ridgeMid · foliage · trunk
+let mistGroup = null;
+let mistMat = null;
+let fireflyGroup = null;
+let fireflyMat = null;
+let fireflyBase = null; // {positions: Float32Array, phase: Float32Array, count}
 
 const timePalette = {
   mode: 'auto',
@@ -236,11 +281,18 @@ function makePaletteSlot(source) {
     windowTint: new THREE.Color(source.windowTint),
     cityRoof: new THREE.Color(source.cityRoof),
     ambientHalo: source.ambientHalo,
+    ridgeFar: new THREE.Color(source.ridgeFar),
+    ridgeMid: new THREE.Color(source.ridgeMid),
+    treeDark: new THREE.Color(source.treeDark),
+    forestGround: new THREE.Color(source.forestGround),
+    mist: new THREE.Color(source.mist),
+    mistOpacity: source.mistOpacity,
+    firefly: source.firefly,
   };
 }
 
-const paletteColorKeys = ['skyTop', 'skyHorizon', 'skyBottom', 'glow', 'haze', 'fog', 'hemiSky', 'hemiGround', 'sun', 'warm', 'windowTint', 'cityRoof'];
-const paletteNumberKeys = ['glowStrength', 'stars', 'fogNear', 'fogFar', 'hemiIntensity', 'sunIntensity', 'warmIntensity', 'exposure', 'ambientHalo'];
+const paletteColorKeys = ['skyTop', 'skyHorizon', 'skyBottom', 'glow', 'haze', 'fog', 'hemiSky', 'hemiGround', 'sun', 'warm', 'windowTint', 'cityRoof', 'ridgeFar', 'ridgeMid', 'treeDark', 'forestGround', 'mist'];
+const paletteNumberKeys = ['glowStrength', 'stars', 'fogNear', 'fogFar', 'hemiIntensity', 'sunIntensity', 'warmIntensity', 'exposure', 'ambientHalo', 'mistOpacity', 'firefly'];
 
 function seoulClockParts() {
   try {
@@ -314,6 +366,17 @@ function applyTimePalette(palette) {
     warmFillLight.intensity = palette.warmIntensity;
   }
   if (renderer) renderer.toneMappingExposure = palette.exposure;
+  /* 숲속뷰 머티리얼 색도 시간대에 맞춰 같이 바뀐다 */
+  if (forestMats.ground && forestMats.ground.color) forestMats.ground.color.copy(palette.forestGround);
+  if (forestMats.ridgeFar && forestMats.ridgeFar.color) forestMats.ridgeFar.color.copy(palette.ridgeFar);
+  if (forestMats.ridgeMid && forestMats.ridgeMid.color) forestMats.ridgeMid.color.copy(palette.ridgeMid);
+  if (forestMats.foliage && forestMats.foliage.color) forestMats.foliage.color.copy(palette.treeDark);
+  if (mistMat) {
+    mistMat.color.copy(palette.mist);
+    mistMat.opacity = palette.mistOpacity;
+  }
+  if (fireflyMat) fireflyMat.opacity = palette.firefly;
+  if (fireflyGroup) fireflyGroup.visible = palette.firefly > 0.02;
   for (const lamp of costarLights) {
     if (lamp.light) lamp.light.intensity = 16 * palette.ambientHalo;
     if (lamp.bulbMat) lamp.bulbMat.color.setRGB(1, 0.88, 0.69).multiplyScalar(Math.min(1.4, 0.75 + palette.ambientHalo * 0.35));
@@ -336,7 +399,12 @@ function applyCityMode(resolvedKey) {
 
 function setTimePaletteTarget(resolvedKey, options) {
   const opts = options || {};
-  const source = TIME_PALETTES[resolvedKey] || TIME_PALETTES.night;
+  const base = TIME_PALETTES[resolvedKey] || TIME_PALETTES.night;
+  /* 같은 팔레트라도 창밖 배경이 숲이면 안개를 숲 안개 색·거리로 바꿔 쓴다 */
+  const source =
+    backdrop.mode === 'forest'
+      ? { ...base, fog: base.forestFog, fogNear: base.forestFogNear, fogFar: base.forestFogFar }
+      : base;
   applyCityMode(resolvedKey);
   if (!timePalette.current) timePalette.current = makePaletteSlot(source);
   if (!timePalette.target) timePalette.target = makePaletteSlot(source);
@@ -445,6 +513,59 @@ function bindTimeModePills() {
     const mode = btn.dataset.timeMode;
     if (mode === timePalette.mode) return;
     setTimeMode(mode);
+  });
+}
+
+/* 🌲 숲 / 🌃 도시 배경 전환 */
+function updateBackdropPills() {
+  const group = document.getElementById('sceneTimeModes');
+  if (group) {
+    for (const btn of group.querySelectorAll('[data-backdrop]')) {
+      const active = btn.dataset.backdrop === backdrop.mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+  if (stage) stage.dataset.backdrop = backdrop.mode;
+}
+
+function applyBackdrop(mode, options) {
+  const opts = options || {};
+  const next = BACKDROPS.indexOf(mode) >= 0 ? mode : 'forest';
+  backdrop.mode = next;
+  if (cityGroup) cityGroup.visible = next === 'city';
+  if (forestGroup) forestGroup.visible = next === 'forest';
+  updateBackdropPills();
+  /* 안개 색·거리가 배경에 따라 달라지므로 같은 시간대 팔레트를 다시 맞춘다 */
+  if (timePalette.resolved) setTimePaletteTarget(timePalette.resolved, { instant: opts.instant === true });
+  if (opts.persist !== false) {
+    try {
+      window.localStorage.setItem(BACKDROP_KEY, next);
+    } catch (err) {
+      /* 저장이 막혀도 전환은 그대로 동작한다 */
+    }
+  }
+}
+
+function loadBackdropPreference() {
+  try {
+    const saved = window.localStorage.getItem(BACKDROP_KEY);
+    if (saved && BACKDROPS.indexOf(saved) >= 0) return saved;
+  } catch (err) {
+    /* ignore */
+  }
+  return 'forest'; // 처음 열었을 때는 숲속뷰
+}
+
+function bindBackdropPills() {
+  const group = document.getElementById('sceneTimeModes');
+  if (!group) return;
+  group.addEventListener('click', (event) => {
+    const btn = event.target && event.target.closest ? event.target.closest('[data-backdrop]') : null;
+    if (!btn) return;
+    const mode = btn.dataset.backdrop;
+    if (mode === backdrop.mode) return;
+    applyBackdrop(mode);
   });
 }
 
@@ -693,6 +814,7 @@ function buildWorld() {
   buildSky();
   buildStars();
   buildCity();
+  buildForest();
   buildRoom();
   buildTable();
   buildPlants();
@@ -877,6 +999,206 @@ function buildCity() {
     }
   }
   scene.add(city);
+  cityGroup = city;
+}
+
+/* --------------------------------------------------------------------------
+   🌲 숲속뷰 — 겹겹이 이는 능선 · 입체 소나무 숲 · 숲 안개 · 반딧불이
+   - 도시뷰와 같은 시간대(낮/노을/야경) 팔레트를 그대로 따라간다
+   - 기본 배경이고, 🌃 도시를 고르면 도시 그룹만 보인다
+   -------------------------------------------------------------------------- */
+function buildForest() {
+  const forest = new THREE.Group();
+  forest.name = 'forest';
+  const rnd = mulberry32(20261217);
+
+  /* 바닥 — 부드러운 숲 바닥 (방 슬래브 아래로 깔린다) */
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0x2c5a41 });
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(232, 56), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.72, -8);
+  ground.receiveShadow = false;
+  forest.add(ground);
+  forestMats.ground = groundMat;
+
+  /* 능선 — 멀수록 밝고 흐린 색의 큰 언덕, 가까울수록 짙은 언덕 */
+  const hillGeo = new THREE.ConeGeometry(1, 1, 6, 1);
+  const farMat = new THREE.MeshBasicMaterial({ color: 0xa6bfb0, fog: true });
+  const midMat = new THREE.MeshLambertMaterial({ color: 0x5d8a70, fog: true });
+  forestMats.ridgeFar = farMat;
+  forestMats.ridgeMid = midMat;
+
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  const placeHills = (mat, count, minR, maxR, minH, maxH, minBase, maxBase) => {
+    const mesh = new THREE.InstancedMesh(hillGeo, mat, count);
+    mesh.frustumCulled = false;
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * Math.PI * 2 + (rnd() - 0.5) * 0.22;
+      const radius = minR + rnd() * (maxR - minR);
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius - 6;
+      const h = minH + rnd() * (maxH - minH);
+      const base = minBase + rnd() * (maxBase - minBase);
+      dummy.position.set(x, h / 2 - 0.7, z);
+      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+      dummy.scale.set(base, h, base * (0.55 + rnd() * 0.35));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      const v = 0.86 + rnd() * 0.2;
+      color.setRGB(v, v, v);
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    forest.add(mesh);
+  };
+  placeHills(farMat, 26, 104, 158, 14, 40, 42, 78);
+  placeHills(midMat, 22, 58, 98, 7, 20, 22, 46);
+
+  /* 입체 소나무 — 원뿔 3단 + 기둥, 인스턴스로 한 번에 그린다 */
+  const treeCount = isCompact ? 300 : 520;
+  const foliageMat = new THREE.MeshLambertMaterial({ color: 0x1f4e36, fog: true });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x2c2118, fog: true });
+  forestMats.foliage = foliageMat;
+  forestMats.trunk = trunkMat;
+
+  const tierGeo = [
+    new THREE.ConeGeometry(1, 1, 7, 1),
+    new THREE.ConeGeometry(1, 1, 7, 1),
+    new THREE.ConeGeometry(1, 1, 7, 1),
+  ];
+  const tiers = tierGeo.map((geo) => {
+    const mesh = new THREE.InstancedMesh(geo, foliageMat, treeCount);
+    mesh.frustumCulled = false;
+    forest.add(mesh);
+    return mesh;
+  });
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.75, 1, 5), trunkMat, treeCount);
+  trunks.frustumCulled = false;
+  forest.add(trunks);
+
+  let placed = 0;
+  let guard = 0;
+  while (placed < treeCount && guard < treeCount * 6) {
+    guard += 1;
+    const angle = rnd() * Math.PI * 2;
+    const radius = 16 + Math.pow(rnd(), 0.68) * 78;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius - 4;
+    // 방·테라스·카메라 앞마당은 비워 둔다
+    if (Math.abs(x) < 12.6 && z > -8.4 && z < 13.4) continue;
+    if (z > -10 && Math.hypot(x, z - 3) < 23) continue;
+
+    const h = (4.2 + rnd() * 7.4) * (radius < 34 ? 1.08 : 1);
+    const lean = (rnd() - 0.5) * 0.05;
+    const spin = rnd() * Math.PI * 2;
+    const trunkH = h * 0.42;
+    dummy.position.set(x, trunkH / 2 - 0.6, z);
+    dummy.rotation.set(0, spin, 0);
+    dummy.scale.set(h * 0.022, trunkH, h * 0.022);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(placed, dummy.matrix);
+
+    const tierSpecs = [
+      { y: h * 0.3, r: h * 0.29, th: h * 0.46 },
+      { y: h * 0.53, r: h * 0.225, th: h * 0.4 },
+      { y: h * 0.74, r: h * 0.15, th: h * 0.36 },
+    ];
+    tierSpecs.forEach((spec, index) => {
+      dummy.position.set(x, spec.y - 0.6, z);
+      dummy.rotation.set(lean, spin, 0);
+      dummy.scale.set(spec.r, spec.th, spec.r);
+      dummy.updateMatrix();
+      tiers[index].setMatrixAt(placed, dummy.matrix);
+    });
+
+    const v = 0.78 + rnd() * 0.36;
+    color.setRGB(v, v * (0.96 + rnd() * 0.08), v);
+    for (const mesh of tiers) mesh.setColorAt(placed, color);
+    placed += 1;
+  }
+  // 남는 인스턴스는 보이지 않게 0 스케일
+  dummy.position.set(0, -50, 0);
+  dummy.scale.set(0, 0, 0);
+  dummy.updateMatrix();
+  for (let i = placed; i < treeCount; i += 1) {
+    trunks.setMatrixAt(i, dummy.matrix);
+    for (const mesh of tiers) mesh.setMatrixAt(i, dummy.matrix);
+  }
+  trunks.instanceMatrix.needsUpdate = true;
+  for (const mesh of tiers) {
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  /* 숲 안개 — 카메라를 향하는 부드러운 띠 */
+  mistMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xe9f3ec,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+  });
+  mistGroup = new THREE.Group();
+  mistGroup.name = 'forest-mist';
+  for (let i = 0; i < 13; i += 1) {
+    const angle = rnd() * Math.PI * 2;
+    const radius = 24 + rnd() * 54;
+    const sprite = new THREE.Sprite(mistMat);
+    sprite.position.set(Math.cos(angle) * radius, 1.1 + rnd() * 3.4, Math.sin(angle) * radius - 6);
+    const w = 26 + rnd() * 30;
+    sprite.scale.set(w, w * (0.22 + rnd() * 0.18), 1);
+    sprite.renderOrder = 2;
+    mistGroup.add(sprite);
+  }
+  forest.add(mistGroup);
+
+  /* 반딧불이 — 야경·노을에만 은은하게 */
+  const flyCount = isCompact ? 80 : 130;
+  const positions = new Float32Array(flyCount * 3);
+  const phases = new Float32Array(flyCount);
+  let flyPlaced = 0;
+  let flyGuard = 0;
+  while (flyPlaced < flyCount && flyGuard < flyCount * 8) {
+    flyGuard += 1;
+    const angle = rnd() * Math.PI * 2;
+    const radius = 15 + Math.pow(rnd(), 0.8) * 42;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius - 4;
+    if (Math.abs(x) < 12 && z > -8 && z < 13) continue;
+    positions[flyPlaced * 3] = x;
+    positions[flyPlaced * 3 + 1] = 0.7 + rnd() * 5.2;
+    positions[flyPlaced * 3 + 2] = z;
+    phases[flyPlaced] = rnd() * Math.PI * 2;
+    flyPlaced += 1;
+  }
+  const flyGeo = new THREE.BufferGeometry();
+  flyGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  fireflyMat = new THREE.PointsMaterial({
+    map: glowTex,
+    color: 0xd9ffb4,
+    size: 0.55,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+    fog: false,
+    toneMapped: false,
+  });
+  fireflyGroup = new THREE.Points(flyGeo, fireflyMat);
+  fireflyGroup.name = 'forest-fireflies';
+  fireflyGroup.visible = false;
+  forest.add(fireflyGroup);
+  fireflyBase = { positions, phase: phases, count: flyPlaced };
+
+  forest.visible = backdrop.mode === 'forest';
+  scene.add(forest);
+  forestGroup = forest;
 }
 
 function buildRoom() {
@@ -3026,6 +3348,22 @@ function updateCameraFrame(now) {
 
 function updateSceneAnimations(dt, t) {
   const reduce = prefersReducedMotion();
+  /* 반딧불이 — 천천히 흔들리며 깜박인다 */
+  if (fireflyGroup && fireflyGroup.visible && fireflyBase && !reduce) {
+    const attr = fireflyGroup.geometry.getAttribute('position');
+    const base = fireflyBase.positions;
+    for (let i = 0; i < fireflyBase.count; i += 1) {
+      const ph = fireflyBase.phase[i];
+      attr.array[i * 3] = base[i * 3] + Math.sin(t * 0.33 + ph * 1.7) * 0.5;
+      attr.array[i * 3 + 1] = base[i * 3 + 1] + Math.sin(t * 0.8 + ph) * 0.42;
+    }
+    attr.needsUpdate = true;
+    if (fireflyMat) {
+      fireflyMat.size = 0.5 + Math.sin(t * 1.6) * 0.07;
+      const baseOpacity = timePalette.current ? timePalette.current.firefly : 0.9;
+      fireflyMat.opacity = baseOpacity * (0.62 + 0.38 * Math.sin(t * 2.05));
+    }
+  }
   for (const desk of desks.values()) {
     const working = desk.status === 'working';
     const done = desk.status === 'done';
@@ -3390,6 +3728,8 @@ function boot() {
   bindCanvasEvents();
   bindWindowEvents();
   bindTimeModePills();
+  bindBackdropPills();
+  applyBackdrop(loadBackdropPreference(), { instant: true, persist: false });
   setTimeMode(loadTimeModePreference(), { instant: true, persist: false });
   syncStageTopOffset();
   timePalette.lastCheck = 0;
@@ -3418,6 +3758,12 @@ function boot() {
     },
     getTimeMode() {
       return { mode: timePalette.mode, resolved: timePalette.resolved, seoulClock: timePalette.clockLabel };
+    },
+    setBackdrop(mode, options) {
+      applyBackdrop(mode, options);
+    },
+    getBackdrop() {
+      return { mode: backdrop.mode, forestVisible: forestGroup ? forestGroup.visible : null, cityVisible: cityGroup ? cityGroup.visible : null };
     },
     getStatusLighting() {
       return Array.from(desks.values()).map((d) => ({

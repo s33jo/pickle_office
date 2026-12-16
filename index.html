@@ -107,11 +107,14 @@
       <span class="scene-hint-item">✨ AI 책상을 눌러 집중 보기</span>
     </div>
     <div class="scene-fallback" id="sceneFallback" hidden>3D 장면을 불러오는 중…</div>
-    <div class="scene-time" id="sceneTimeModes" role="group" aria-label="3D 조명 시간대 (서울 기준)">
+    <div class="scene-time" id="sceneTimeModes" role="group" aria-label="3D 조명 시간대 · 창밖 배경 (서울 기준)">
       <button class="time-pill is-active" type="button" data-time-mode="auto" aria-pressed="true" title="서울 실제 시간에 맞춰 낮·노을·야경이 자동으로 바뀌어요">자동(서울)<span class="time-pill-clock" id="seoulClockLabel">--:--</span></button>
       <button class="time-pill" type="button" data-time-mode="day" aria-pressed="false" title="한낮 햇살 미리보기">낮</button>
       <button class="time-pill" type="button" data-time-mode="sunset" aria-pressed="false" title="노을 미리보기">노을</button>
       <button class="time-pill" type="button" data-time-mode="night" aria-pressed="false" title="야경 미리보기">야경</button>
+      <span class="time-pill-sep" aria-hidden="true"></span>
+      <button class="time-pill backdrop-pill is-active" type="button" data-backdrop="forest" aria-pressed="true" title="창밖을 소나무 숲속뷰로 봐요 (기본)">🌲 숲</button>
+      <button class="time-pill backdrop-pill" type="button" data-backdrop="city" aria-pressed="false" title="창밖을 도시 스카이라인뷰로 봐요">🌃 도시</button>
     </div>
     <nav class="camera-bar" id="cameraBar" aria-label="3D 카메라 시점 선택">
       <button class="cam-pill is-active" type="button" data-view="overview" aria-pressed="true">전체 뷰</button>
