@@ -214,8 +214,8 @@ const TIME_PALETTES = {
     ridgeMid: 0x0b1726,
     treeDark: 0x06110f,
     forestGround: 0x08150f,
-    mist: 0x25414f,
-    mistOpacity: 0.22,
+    mist: 0x2f5668,
+    mistOpacity: 0.3,
     firefly: 0.9,
   },
 };
@@ -1158,7 +1158,7 @@ function buildForest() {
   forest.add(mistGroup);
 
   /* 반딧불이 — 야경·노을에만 은은하게 */
-  const flyCount = isCompact ? 80 : 130;
+  const flyCount = isCompact ? 110 : 170;
   const positions = new Float32Array(flyCount * 3);
   const phases = new Float32Array(flyCount);
   let flyPlaced = 0;
@@ -1171,7 +1171,7 @@ function buildForest() {
     const z = Math.sin(angle) * radius - 4;
     if (Math.abs(x) < 12 && z > -8 && z < 13) continue;
     positions[flyPlaced * 3] = x;
-    positions[flyPlaced * 3 + 1] = 0.7 + rnd() * 5.2;
+    positions[flyPlaced * 3 + 1] = 1.2 + rnd() * 5.8;
     positions[flyPlaced * 3 + 2] = z;
     phases[flyPlaced] = rnd() * Math.PI * 2;
     flyPlaced += 1;
@@ -1184,7 +1184,7 @@ function buildForest() {
   fireflyMat = new THREE.PointsMaterial({
     map: glowTex,
     color: 0xd9ffb4,
-    size: 1.15,
+    size: 1.4,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -3362,7 +3362,7 @@ function updateSceneAnimations(dt, t) {
     }
     attr.needsUpdate = true;
     if (fireflyMat) {
-      fireflyMat.size = 1.1 + Math.sin(t * 1.6) * 0.16;
+      fireflyMat.size = 1.35 + Math.sin(t * 1.6) * 0.2;
       const baseOpacity = timePalette.current ? timePalette.current.firefly : 0.9;
       fireflyMat.opacity = baseOpacity * (0.62 + 0.38 * Math.sin(t * 2.05));
     }
