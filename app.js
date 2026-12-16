@@ -35,6 +35,7 @@ const LS = {
   firebaseLocalOnly: 'pickle-office:firebase-local-only:v1',
   clientId: 'pickle-office:client-id:v1',
   lastRoom: 'pickle-office:last-room:v1',
+  targetsPrefix: 'pickle-office:targets:v1:',
   demoPrefix: 'pickle-office:demo:v1:',
 };
 
@@ -67,6 +68,8 @@ const AI_MEMBERS = [
 ];
 const BUILTIN_IDS = new Set(AI_MEMBERS.map((member) => member.id));
 const AUTO_MEMBER_IDS = AI_MEMBERS.filter((member) => member.auto).map((member) => member.id);
+/* 처음 열었을 때 기본으로 체크되는 지시 대상 — 자동 답변 AI 4개 (수동 AI는 사용자가 직접 고른다) */
+const DEFAULT_TARGET_IDS = ['pickle', 'gemini', 'groq', 'openrouter'];
 const CUSTOM_MEMBER_COLOR = '#d9b56a';
 const CUSTOM_MEMBER_SOFT = '#2a2618';
 
@@ -1580,7 +1583,34 @@ async function copyMemberPrompt(memberId, instructionId = null) {
    통합 지시창 (대상 선택 · 브로드캐스트)
    -------------------------------------------------------------------------- */
 function isTargetChecked(memberId) {
-  return state.targets[memberId] !== false;
+  /* 사용자가 직접 켜고 끈 값이 있으면 그것을 따르고,
+     아직 고른 적이 없으면 자동 답변 AI 4개만 기본 선택한다. */
+  const chosen = state.targets[memberId];
+  if (chosen !== undefined) return chosen !== false;
+  return DEFAULT_TARGET_IDS.includes(memberId);
+}
+
+/* 방마다 마지막으로 고른 지시 대상을 기억한다 (없으면 자동 AI 4개 기본) */
+function loadTargets(room) {
+  try {
+    const raw = storage.get(LS.targetsPrefix + room);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const result = {};
+    for (const [memberId, value] of Object.entries(parsed)) result[memberId] = Boolean(value);
+    return result;
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveTargets() {
+  try {
+    storage.set(LS.targetsPrefix + state.room, JSON.stringify(state.targets));
+  } catch (error) {
+    /* 저장이 막혀 있으면 이번 화면에서만 유지 */
+  }
 }
 
 function syncTargetControls() {
@@ -1622,6 +1652,7 @@ function renderTargetPicks() {
         on: {
           change: (event) => {
             state.targets[member.id] = event.target.checked;
+            saveTargets();
             syncTargetControls();
           },
         },
@@ -4771,6 +4802,7 @@ function bindEvents() {
   on('#selectAllTargets', 'change', (event) => {
     const checked = event.target.checked;
     for (const member of getActiveRoster()) state.targets[member.id] = checked;
+    saveTargets();
     const host = $('#targetPicks');
     if (host) {
       for (const input of $$('input[type="checkbox"]', host)) input.checked = checked;
@@ -4787,6 +4819,7 @@ function bindEvents() {
       return;
     }
     for (const member of active) state.targets[member.id] = Boolean(member.auto);
+    saveTargets();
     renderTargetPicks();
     showToast(`⚡ 자동 AI ${autoMembers.map((member) => member.name).join('·')}만 골랐어요.`);
   });
@@ -4857,6 +4890,7 @@ function bindEvents() {
 async function init() {
   state.room = resolveInitialRoom();
   storage.set(LS.lastRoom, state.room);
+  state.targets = loadTargets(state.room);
   state.clientId = getOrCreateClientId();
   state.profile = loadProfile();
   state.firebaseConfig = loadFirebaseConfig();
