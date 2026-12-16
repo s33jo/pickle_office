@@ -3227,6 +3227,45 @@ body {
   transform: translateY(1px);
 }
 
+/* 🔄 새로고침 — 상단 바 · 최신 답변 다시 불러오기 */
+.topbar-glass .btn-refresh {
+  flex: none;
+  gap: 5px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f6efdc;
+  background: rgba(10, 16, 28, 0.5);
+  border: 1px solid rgba(232, 212, 158, 0.28);
+  white-space: nowrap;
+}
+.topbar-glass .btn-refresh:hover {
+  color: #fffaf0;
+  background: rgba(232, 212, 158, 0.16);
+  border-color: rgba(232, 212, 158, 0.62);
+}
+.topbar-glass .btn-refresh .refresh-icon {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+}
+.topbar-glass .btn-refresh.is-busy {
+  opacity: 0.82;
+  cursor: progress;
+}
+.topbar-glass .btn-refresh.is-busy .refresh-icon {
+  animation: refresh-spin 0.9s linear infinite;
+}
+.topbar-glass .btn-refresh.is-done {
+  border-color: rgba(111, 224, 164, 0.75);
+  color: #e2f8ec;
+  background: rgba(15, 92, 66, 0.55);
+}
+@keyframes refresh-spin {
+  to { transform: rotate(360deg); }
+}
+
 /* --------------------------------------------------------------------------
    3D 히어로 스테이지
    -------------------------------------------------------------------------- */
@@ -4217,6 +4256,13 @@ code {
   .topbar-glass #openProfileBtn {
     padding: 7px 9px;
   }
+  .topbar-glass .btn-refresh {
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+  .topbar-glass .btn-refresh .refresh-icon {
+    font-size: 12px;
+  }
   .scene-toggle {
     width: 34px;
     height: 34px;
@@ -4307,6 +4353,14 @@ code {
   }
   .topbar-glass #openProfileBtn .hide-xs {
     display: none;
+  }
+  .topbar-glass .btn-refresh {
+    padding: 5px 9px;
+    font-size: 10.5px;
+    gap: 4px;
+  }
+  .topbar-glass .btn-refresh .refresh-icon {
+    font-size: 11px;
   }
 }
 

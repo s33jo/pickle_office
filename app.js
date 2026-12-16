@@ -4428,6 +4428,152 @@ function notifyFreshAnswers(previous, next) {
   });
 }
 
+/* --------------------------------------------------------------------------
+   🔄 상단 새로고침 — Firebase REST로 방 데이터를 즉시 다시 받아와 그 자리에서 다시 그린다
+   (스크롤 위치 유지 · DB 미연결일 때만 페이지를 새로고침)
+   -------------------------------------------------------------------------- */
+const REFRESH_TIMEOUT_MS = 9_000;
+let refreshBusy = false;
+
+function roomRestUrl() {
+  const config = state.firebaseConfig;
+  if (!config || !config.databaseURL) return null;
+  return `${String(config.databaseURL).replace(/\/+$/, '')}/rooms/${encodeURIComponent(state.room)}.json`;
+}
+
+async function fetchRoomSnapshot() {
+  const url = roomRestUrl();
+  if (!url) throw new Error('실시간 DB 주소가 없어요');
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS) : null;
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } finally {
+    if (timer) window.clearTimeout(timer);
+  }
+}
+
+/** REST 스냅숏을 상태에 반영한다. 없는 섹션은 빈 값으로 본다. */
+function applyRoomSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return false;
+  const asObject = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+  const sections = [
+    ['instructions', 'instructions'],
+    ['responses', 'responses'],
+    ['members', 'members'],
+    ['notes', 'notes'],
+  ];
+  for (const [key, stateKey] of sections) state[stateKey] = asObject(snapshot[key]);
+  return true;
+}
+
+/** 이전 상태에 없던·바뀐 수동 AI 답변을 찾아낸다 (자동 중계 AI는 위젯이 직접 갱신하므로 제외). */
+function freshAnswersSince(previous, next) {
+  const fresh = [];
+  for (const [instructionId, members] of Object.entries(next || {})) {
+    const before = (previous && previous[instructionId]) || {};
+    for (const [memberId, response] of Object.entries(members || {})) {
+      if (!response || AI_RELAY_MEMBER_IDS.includes(memberId)) continue;
+      const answer = typeof response.answer === 'string' ? response.answer.trim() : '';
+      if (!answer) continue;
+      const old = before[memberId] && typeof before[memberId].answer === 'string' ? before[memberId].answer.trim() : '';
+      if (old === answer) continue;
+      fresh.push({ instructionId, memberId, updatedAt: response.updatedAt || 0 });
+    }
+  }
+  fresh.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
+  return fresh;
+}
+
+function setRefreshBusy(busy) {
+  const btn = $('#refreshRoomBtn');
+  if (!btn) return;
+  btn.classList.toggle('is-busy', Boolean(busy));
+  btn.disabled = Boolean(busy);
+  btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+  const label = $('.refresh-label', btn);
+  if (label) label.textContent = busy ? '불러오는 중' : '새로고침';
+}
+
+function flashRefreshDone() {
+  const btn = $('#refreshRoomBtn');
+  if (!btn) return;
+  btn.classList.add('is-done');
+  window.setTimeout(() => btn.classList.remove('is-done'), 1400);
+}
+
+function reloadPageWithNotice(message) {
+  showToast(message, 'info', { duration: 1600 });
+  window.setTimeout(() => window.location.reload(), 320);
+}
+
+async function handleRefreshRoom(event) {
+  const btn = $('#refreshRoomBtn');
+  if (refreshBusy) return;
+
+  /* Shift+클릭(데스크톱)은 캐시까지 비우는 페이지 새로고침 */
+  if (event && event.shiftKey) {
+    reloadPageWithNotice('🔄 페이지를 처음부터 새로 불러오는 중이에요…');
+    return;
+  }
+
+  /* 실시간 DB에 붙어 있지 않으면 페이지를 깨끗하게 다시 연다 */
+  if (!state.backend || state.backend.kind !== 'firebase') {
+    reloadPageWithNotice('🔄 페이지를 새로 불러오는 중이에요…');
+    return;
+  }
+
+  refreshBusy = true;
+  setRefreshBusy(true);
+  const scrollY = window.scrollY || window.pageYOffset || 0;
+  const previousResponses = state.responses || {};
+  const activeId = state.selectedInstructionId;
+
+  try {
+    const snapshot = await fetchRoomSnapshot();
+    const nextResponses = snapshot && typeof snapshot.responses === 'object' && snapshot.responses ? snapshot.responses : {};
+    const fresh = freshAnswersSince(previousResponses, nextResponses);
+    applyRoomSnapshot(snapshot);
+    if (activeId && getInstructionById(activeId)) state.selectedInstructionId = activeId;
+    renderAll();
+    /* 다시 그린 뒤 스크롤 위치를 그대로 되돌린다 */
+    window.requestAnimationFrame(() => {
+      try {
+        window.scrollTo({ top: scrollY, left: 0, behavior: 'auto' });
+      } catch {
+        window.scrollTo(0, scrollY);
+      }
+    });
+
+    const last = fresh.length ? fresh[fresh.length - 1] : null;
+    const options = { duration: 6_000 };
+    if (last) {
+      options.duration = 12_000;
+      options.action = {
+        label: '새 답변 바로 보기',
+        onClick: () => goToAnswer(last.instructionId, last.memberId),
+      };
+    }
+    showToast('🔄 최신 답변을 불러왔어요!', 'info', options);
+    flashRefreshDone();
+  } catch (error) {
+    const detail = error && error.name === 'AbortError' ? '응답이 너무 늦어요' : error && error.message ? error.message : '알 수 없는 오류';
+    showToast(`🔄 새로고침 실패 · ${detail}`, 'error', {
+      duration: 9_000,
+      action: { label: '페이지 새로고침', onClick: () => window.location.reload() },
+    });
+  } finally {
+    refreshBusy = false;
+    setRefreshBusy(false);
+  }
+}
+
 function attachBackendSubscriptions() {
   const backend = state.backend;
   if (!backend) return;
@@ -4535,6 +4681,7 @@ function bindEvents() {
     if (node) node.addEventListener(eventName, handler);
   };
 
+  on('#refreshRoomBtn', 'click', handleRefreshRoom);
   on('#openProfileBtn', 'click', openProfileDialog);
   on('#editProfileBtn', 'click', openProfileDialog);
   on('#openDbSettingsBtn', 'click', openDbDialog);

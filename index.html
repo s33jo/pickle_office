@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261217f">
+  <link rel="stylesheet" href="styles.css?v=20261217g">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -75,6 +75,11 @@
           <span class="chip-label">방</span>
           <span class="chip-value" id="roomCodeLabel">office</span>
           <span class="chip-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <button class="btn btn-ghost btn-sm btn-refresh" id="refreshRoomBtn" type="button"
+          title="최신 답변 다시 불러오기 (Shift+클릭: 페이지 새로고침)" aria-label="최신 답변 다시 불러오기">
+          <span class="refresh-icon" aria-hidden="true">🔄</span><span class="refresh-label">새로고침</span>
         </button>
 
         <button class="btn btn-ghost btn-sm" id="openDbSettingsBtn" type="button" aria-label="DB 연결 설정" title="DB 연결 설정">
@@ -547,7 +552,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261217f"></script>
-  <script type="module" src="app.js?v=20261217f"></script>
+  <script type="module" src="scene.js?v=20261217g"></script>
+  <script type="module" src="app.js?v=20261217g"></script>
 </body>
 </html>
