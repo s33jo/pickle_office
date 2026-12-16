@@ -170,14 +170,14 @@ const TIME_PALETTES = {
     fog: 0x0a1224,
     fogNear: 20,
     fogFar: 104,
-    hemiSky: 0x6f7fb4,
-    hemiGround: 0x050f10,
-    hemiIntensity: 0.6,
-    sun: 0x9fb5ef,
-    sunIntensity: 0.72,
-    warm: 0xffbe85,
-    warmIntensity: 0.58,
-    exposure: 1.18,
+    hemiSky: 0x8fa2d8,
+    hemiGround: 0x0d2020,
+    hemiIntensity: 1.3,
+    sun: 0xbfd0ff,
+    sunIntensity: 1.15,
+    warm: 0xffc48f,
+    warmIntensity: 0.72,
+    exposure: 1.22,
     windowTint: 0xffffff,
     cityRoof: 0x080e18,
     ambientHalo: 1.18,
@@ -724,7 +724,7 @@ function buildSky() {
 }
 
 function buildStars() {
-  const count = 520;
+  const count = 760;
   const rnd = mulberry32(24680);
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i += 1) {
@@ -738,8 +738,8 @@ function buildStars() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.PointsMaterial({
-    color: 0xdfe6ff,
-    size: 1.5,
+    color: 0xe6ecff,
+    size: 1.75,
     sizeAttenuation: false,
     transparent: true,
     opacity: 0.7,

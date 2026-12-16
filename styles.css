@@ -6450,7 +6450,7 @@ html {
 /* --- 3D 모서리의 시간대 미리보기 pill ------------------------------------ */
 .scene-time {
   position: absolute;
-  top: 14px;
+  top: 84px;
   right: 14px;
   z-index: 5;
   display: flex;
@@ -6750,7 +6750,7 @@ html {
 
 @media (max-width: 430px) {
   .scene-time {
-    top: 10px;
+    top: 76px;
     right: 10px;
     padding: 3px 4px;
     gap: 1px;
