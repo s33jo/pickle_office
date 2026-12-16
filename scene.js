@@ -114,16 +114,16 @@ const TIME_MODE_LABEL = { auto: '자동(서울)', day: '낮', sunset: '노을', 
 
 const TIME_PALETTES = {
   day: {
-    skyTop: 0x5aa7e0,
-    skyHorizon: 0xe4f3ff,
-    skyBottom: 0xb6d3e2,
+    skyTop: 0x4a9bdc,
+    skyHorizon: 0xdcefff,
+    skyBottom: 0xa9c6d8,
     glow: 0xfff8e2,
     glowStrength: 0.5,
     haze: 0xd5ebf7,
     stars: 0,
-    fog: 0xcfe6f4,
-    fogNear: 16,
-    fogFar: 170,
+    fog: 0xc9e2f1,
+    fogNear: 20,
+    fogFar: 185,
     hemiSky: 0xe7f4ff,
     hemiGround: 0x6b7a6c,
     hemiIntensity: 1.85,
@@ -623,7 +623,7 @@ function makeWindowTexture(variant, daylight) {
   const g = c.getContext('2d');
   const rnd = mulberry32((daylight ? 4400 : 9001) + variant * 131);
   const bases = daylight
-    ? ['#9db2c2', '#a6bac8', '#93a9ba', '#b0c2cf', '#8ea4b6', '#a2b6c5', '#99aebe', '#acbfcc']
+    ? ['#8ba1b2', '#93a8b8', '#8299ab', '#9db0bf', '#7e94a6', '#8fa4b4', '#8aa0b1', '#98adbc']
     : ['#0a1019', '#0b1320', '#0c1422', '#0d1526', '#091019', '#0f1828', '#0a121d', '#0c1624'];
   g.fillStyle = bases[variant % bases.length];
   g.fillRect(0, 0, 256, 512);
@@ -787,7 +787,7 @@ function buildCity() {
   }
   const roofMat = new THREE.MeshBasicMaterial({ color: 0x0d1522, fog: true });
   nightRoofMat = roofMat;
-  dayRoofMat = new THREE.MeshBasicMaterial({ color: 0x8fa6b6, fog: true });
+  dayRoofMat = new THREE.MeshBasicMaterial({ color: 0x7e93a3, fog: true });
   cityRoofMats.length = 0;
   cityRoofMats.push(roofMat);
   const accents = [
