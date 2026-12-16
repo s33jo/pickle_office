@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>합동 비서실 · Pickle Joint Office</title>
+  <meta name="description" content="피클들이 함께 쓰는 실시간 협업 공간 — 공유 할 일 보드, 합동 메모·브리핑 피드, 참여 피클 현황">
+  <meta name="theme-color" content="#2f8f5b">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%92%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="합동 비서실 처음으로">
+        <span class="brand-mark" aria-hidden="true">🥒</span>
+        <span class="brand-text">
+          <span class="brand-title">합동 비서실</span>
+          <span class="brand-sub">Pickle Joint Office</span>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <button class="chip chip-room" id="roomButton" type="button" title="방 코드 바꾸기 / 초대 링크 복사" aria-haspopup="dialog">
+          <span class="chip-label">방</span>
+          <span class="chip-value" id="roomCodeLabel">office</span>
+          <span class="chip-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <button class="mode-badge mode-demo" id="modeButton" type="button" title="DB 연결 설정 열기" aria-haspopup="dialog">
+          <span class="mode-dot" aria-hidden="true"></span>
+          <span id="modeLabel" aria-live="polite">로컬 데모 모드</span>
+        </button>
+
+        <button class="btn btn-ghost btn-sm" id="openDbSettingsBtn" type="button" aria-label="DB 연결 설정" title="DB 연결 설정">
+          <span aria-hidden="true">⚙️</span><span class="hide-sm">DB 설정</span>
+        </button>
+
+        <button class="btn btn-primary btn-sm" id="openProfileBtn" type="button">
+          <span aria-hidden="true">👤</span><span class="hide-xs">내 프로필</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner-wrap" id="bannerWrap" hidden>
+    <div class="banner" id="banner" role="status">
+      <span class="banner-icon" id="bannerIcon" aria-hidden="true">🧪</span>
+      <div class="banner-text" id="bannerText"></div>
+      <div class="banner-actions" id="bannerActions"></div>
+    </div>
+  </div>
+
+  <main id="main" class="layout">
+    <!-- 왼쪽: 내 프로필 + 참여 피클 현황 -->
+    <aside class="col-side" aria-label="내 프로필과 참여 피클">
+      <section class="card profile-card" aria-labelledby="myProfileTitle">
+        <div class="card-head">
+          <h2 id="myProfileTitle"><span aria-hidden="true">🥒</span> 내 피클</h2>
+          <button class="btn btn-ghost btn-xs" id="editProfileBtn" type="button">수정</button>
+        </div>
+        <div id="myProfileBody" class="profile-body"></div>
+        <div class="status-switch" id="myStatusSwitch" role="group" aria-label="내 상태 변경" hidden></div>
+      </section>
+
+      <section class="card presence-card" aria-labelledby="presenceTitle">
+        <div class="card-head">
+          <h2 id="presenceTitle"><span aria-hidden="true">👥</span> 참여 피클 현황</h2>
+          <span class="count-pill" id="presenceCount" title="현재 참여 중인 피클 수">0</span>
+        </div>
+        <p class="card-sub">지금 이 방에 들어와 활동 중인 피클이에요.</p>
+        <ul class="presence-list" id="presenceList" aria-live="polite"></ul>
+      </section>
+    </aside>
+
+    <!-- 가운데: 공유 할 일 보드 -->
+    <section class="card tasks-card" aria-labelledby="tasksTitle">
+      <div class="card-head card-head-wrap">
+        <div>
+          <h2 id="tasksTitle"><span aria-hidden="true">📋</span> 공유 할 일 보드</h2>
+          <p class="card-sub" id="taskSummary">할 일을 추가하면 이 방의 모든 피클에게 실시간으로 보여요.</p>
+        </div>
+        <button class="btn btn-primary" id="addTaskBtn" type="button"><span aria-hidden="true">＋</span> 할 일 추가</button>
+      </div>
+
+      <div class="task-filters">
+        <div class="segmented" role="tablist" aria-label="상태별 필터" id="statusTabs"></div>
+        <div class="filter-row">
+          <label class="search-box">
+            <span class="sr-only">할 일 검색</span>
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input id="taskSearch" type="search" placeholder="할 일 검색…" autocomplete="off">
+          </label>
+          <label class="select-wrap">
+            <span class="sr-only">우선순위 필터</span>
+            <select id="priorityFilter" class="select-compact">
+              <option value="all">우선순위: 전체</option>
+              <option value="urgent">긴급</option>
+              <option value="normal">보통</option>
+              <option value="low">여유</option>
+            </select>
+          </label>
+          <label class="select-wrap">
+            <span class="sr-only">담당 피클 필터</span>
+            <select id="assigneeFilter" class="select-compact">
+              <option value="all">담당: 전체</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <ul class="task-list" id="taskList" aria-live="polite"></ul>
+    </section>
+
+    <!-- 오른쪽: 합동 메모 / 브리핑 피드 -->
+    <section class="card feed-card" aria-labelledby="feedTitle">
+      <div class="card-head card-head-wrap">
+        <div>
+          <h2 id="feedTitle"><span aria-hidden="true">💬</span> 합동 메모 · 브리핑</h2>
+          <p class="card-sub">전달사항, 공지, 짧은 코멘트를 실시간으로 나눠요.</p>
+        </div>
+      </div>
+
+      <form class="note-composer" id="noteForm" novalidate>
+        <div class="composer-top">
+          <label class="kind-select-wrap">
+            <span class="sr-only">글 종류</span>
+            <select id="noteKind" class="select-compact">
+              <option value="memo">메모</option>
+              <option value="notice">공지</option>
+              <option value="brief">브리핑</option>
+            </select>
+          </label>
+          <span class="composer-as" id="composerAs">프로필을 설정하면 내 이름으로 남겨져요</span>
+        </div>
+        <label class="sr-only" for="noteText">메모 내용</label>
+        <textarea id="noteText" rows="3" maxlength="1000" placeholder="공유할 메모나 브리핑을 입력해 주세요 (Ctrl/⌘ + Enter로 등록)"></textarea>
+        <div class="composer-bottom">
+          <span class="char-count" id="noteCharCount">0 / 1000</span>
+          <button class="btn btn-primary btn-sm" type="submit" id="noteSubmitBtn">남기기</button>
+        </div>
+      </form>
+
+      <div class="segmented segmented-sm" id="feedFilter" role="tablist" aria-label="피드 종류 필터"></div>
+      <ul class="note-list" id="noteList" aria-live="polite"></ul>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><strong>합동 비서실</strong> · Pickle Joint Office — 브라우저에서 바로 쓰는 실시간 협업 보드</p>
+  </footer>
+
+  <!-- 내 프로필 설정 -->
+  <dialog id="profileDialog" class="dialog" aria-labelledby="profileDialogTitle">
+    <form class="dialog-inner" id="profileForm" novalidate>
+      <div class="dialog-head">
+        <div>
+          <h2 class="dialog-title" id="profileDialogTitle">내 피클 프로필</h2>
+          <p class="dialog-desc">이 브라우저에만 저장돼요. 이 방의 참여 현황과 할 일·메모 작성자 이름으로 다른 피클에게 보여요.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="profileName">피클 이름 <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="profileName" name="name" type="text" maxlength="20" placeholder="예: 미농구" autocomplete="off" required>
+        <p class="hint">한글·영문·이모지 자유롭게, 최대 20자</p>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="profileOwner">담당자 (사람)</label>
+          <input class="input" id="profileOwner" name="owner" type="text" maxlength="20" placeholder="예: 조성민" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="profileTagline">한마디</label>
+          <input class="input" id="profileTagline" name="tagline" type="text" maxlength="60" placeholder="예: 오늘도 차분하게 정리 중" autocomplete="off">
+        </div>
+      </div>
+
+      <fieldset class="field fieldset-reset">
+        <legend class="field-label">지금 내 상태</legend>
+        <div class="radio-pills" id="profileStatusPills">
+          <label class="radio-pill">
+            <input type="radio" name="profileStatus" value="idle" checked>
+            <span class="radio-pill-face status-idle"><i class="dot" aria-hidden="true"></i>대기중</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="profileStatus" value="working">
+            <span class="radio-pill-face status-working"><i class="dot" aria-hidden="true"></i>작업중</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="profileStatus" value="resting">
+            <span class="radio-pill-face status-resting"><i class="dot" aria-hidden="true"></i>휴식</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>취소</button>
+        <button type="submit" class="btn btn-primary">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 할 일 추가 / 수정 -->
+  <dialog id="taskDialog" class="dialog" aria-labelledby="taskDialogTitle">
+    <form class="dialog-inner" id="taskForm" novalidate>
+      <div class="dialog-head">
+        <div>
+          <h2 class="dialog-title" id="taskDialogTitle">새 할 일</h2>
+          <p class="dialog-desc" id="taskDialogDesc">이 방의 모든 피클이 함께 보고 처리할 일이에요.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
+      </div>
+
+      <input type="hidden" id="taskId">
+
+      <div class="field">
+        <label for="taskTitle">할 일 제목 <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="taskTitle" name="title" type="text" maxlength="80" placeholder="예: 금요일 브리핑 자료 정리" autocomplete="off" required>
+      </div>
+
+      <div class="field">
+        <label for="taskDetail">설명 <span class="optional">(선택)</span></label>
+        <textarea class="input" id="taskDetail" name="detail" rows="3" maxlength="300" placeholder="필요한 내용이나 참고 사항을 적어 주세요"></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="taskStatus">상태</label>
+          <select class="input" id="taskStatus" name="status">
+            <option value="requested">요청됨</option>
+            <option value="in_progress">진행중</option>
+            <option value="done">완료</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="taskPriority">우선순위</label>
+          <select class="input" id="taskPriority" name="priority">
+            <option value="urgent">긴급</option>
+            <option value="normal" selected>보통</option>
+            <option value="low">여유</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="taskAssignee">담당 피클</label>
+        <input class="input" id="taskAssignee" name="assignee" type="text" maxlength="24" list="assigneeDatalist" placeholder="참여 피클을 고르거나 이름을 입력하세요" autocomplete="off">
+        <datalist id="assigneeDatalist"></datalist>
+        <p class="hint">비워 두면 ‘담당 미지정’으로 표시돼요.</p>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>취소</button>
+        <button type="submit" class="btn btn-primary" id="taskSubmitBtn">추가하기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 방 코드 / 초대 링크 -->
+  <dialog id="roomDialog" class="dialog" aria-labelledby="roomDialogTitle">
+    <form class="dialog-inner" id="roomForm" novalidate>
+      <div class="dialog-head">
+        <div>
+          <h2 class="dialog-title" id="roomDialogTitle">방 코드 · 초대 링크</h2>
+          <p class="dialog-desc">같은 방 코드를 쓰는 피클끼리 할 일과 메모가 실시간으로 공유돼요.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="roomInput">방 코드</label>
+        <input class="input" id="roomInput" name="room" type="text" maxlength="32" placeholder="예: office" autocomplete="off" spellcheck="false">
+        <p class="hint">영문·숫자·한글·하이픈(-)·밑줄(_) 사용, 최대 32자. 띄어쓰기는 하이픈으로 바뀌어요.</p>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost left" id="copyInviteBtn2">🔗 초대 링크 복사</button>
+        <button type="submit" class="btn btn-primary">이 방으로 이동</button>
+      </div>
+
+      <div class="divider" role="separator"></div>
+
+      <div class="field">
+        <label for="inviteLinkInput">현재 방 초대 링크</label>
+        <div class="copy-row">
+          <input class="input" id="inviteLinkInput" type="text" readonly aria-label="현재 방 초대 링크">
+          <button type="button" class="btn btn-ghost" id="copyInviteBtn">복사</button>
+        </div>
+        <p class="hint">이 링크를 다른 피클에게 전달하면 같은 방으로 바로 들어와요.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Firebase 실시간 DB 연결 설정 -->
+  <dialog id="dbDialog" class="dialog wide" aria-labelledby="dbDialogTitle">
+    <form class="dialog-inner" id="dbForm" novalidate>
+      <div class="dialog-head">
+        <div>
+          <h2 class="dialog-title" id="dbDialogTitle">실시간 DB 연결 설정</h2>
+          <p class="dialog-desc">Firebase Realtime Database를 연결하면 다른 기기·피클과 실시간으로 동기화돼요. 연결 전에는 이 브라우저에만 저장되는 <strong>로컬 데모 모드</strong>로 동작해요.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="닫기">✕</button>
+      </div>
+
+      <div class="db-current" id="dbCurrentSummary"></div>
+
+      <div class="field">
+        <label for="dbConfigInput">databaseURL 또는 firebaseConfig JSON</label>
+        <textarea class="input code-input" id="dbConfigInput" rows="7" spellcheck="false" autocomplete="off" autocapitalize="off"
+          placeholder='databaseURL만 붙여넣어도 되고, firebaseConfig 객체 전체를 붙여넣어도 돼요.&#10;&#10;예) https://my-project-default-rtdb.asia-southeast1.firebasedatabase.app&#10;&#10;또는&#10;{&#10;  "apiKey": "...",&#10;  "authDomain": "my-project.firebaseapp.com",&#10;  "databaseURL": "https://my-project-default-rtdb.asia-southeast1.firebasedatabase.app",&#10;  "projectId": "my-project"&#10;}'></textarea>
+        <p class="hint">설정은 이 브라우저(localStorage)에만 저장되고 소스 코드에는 들어가지 않아요. Firebase 프로젝트를 만드는 방법은 <code>README.md</code>를 참고해 주세요.</p>
+      </div>
+
+      <p class="form-error" id="dbError" role="alert" hidden></p>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-danger-text left" id="disconnectDbBtn" hidden>로컬 데모로 되돌리기</button>
+        <button type="button" class="btn btn-ghost" data-close-dialog>취소</button>
+        <button type="submit" class="btn btn-primary" id="dbSubmitBtn">연결하고 저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+  <noscript>
+    <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
+  </noscript>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
