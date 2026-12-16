@@ -39,12 +39,12 @@ const CUSTOM_SLOTS_WIDE = [
   { x: 7.4, z: -2.45 },
 ];
 const DESK_SLOTS_COMPACT = [
-  { x: -3.25, z: 3.0 },
+  { x: -3.05, z: 3.0 },
   { x: 0, z: 3.0 },
-  { x: 3.25, z: 3.0 },
-  { x: -3.25, z: -0.5 },
+  { x: 3.05, z: 3.0 },
+  { x: -3.05, z: -0.5 },
   { x: 0, z: -0.5 },
-  { x: 3.25, z: -0.5 },
+  { x: 3.05, z: -0.5 },
 ];
 const CUSTOM_SLOTS_COMPACT = [
   { x: -3.25, z: -4.0 },
@@ -1499,8 +1499,8 @@ function getPose(view) {
   // 전체 뷰
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 4.6, 13.9),
-      target: new THREE.Vector3(0, 1.7, -0.9),
+      pos: new THREE.Vector3(0, 4.2, 12.4),
+      target: new THREE.Vector3(0, 1.75, -0.6),
       fov: 56,
     };
   }
@@ -1645,13 +1645,11 @@ function updateLabels() {
   for (const desk of desks.values()) {
     const btn = desk.label.btn;
     _v.copy(desk.labelAnchor).project(camera);
-    const visible = _v.z > -1 && _v.z < 1 && Math.abs(_v.x) < 0.96 && _v.y > -1.02 && _v.y < 1.02;
+    const visible = _v.z > -1 && _v.z < 1 && Math.abs(_v.x) < 1.2 && _v.y > -1.06 && _v.y < 1.06;
     if (!visible) {
       if (btn.style.visibility !== 'hidden') btn.style.visibility = 'hidden';
       continue;
     }
-    const x = (_v.x * 0.5 + 0.5) * w;
-    let y = (-_v.y * 0.5 + 0.5) * h;
     const dist = camera.position.distanceTo(desk.labelAnchor);
     const opacity = clamp(1.15 - dist * 0.014, 0.6, 1).toFixed(2);
     if (btn.style.visibility === 'hidden') btn.style.visibility = 'visible';
@@ -1659,9 +1657,14 @@ function updateLabels() {
       btn.style.opacity = opacity;
       desk.lastOpacity = opacity;
     }
-    // 간단한 겹침 방지: 앞서 배치된 명판과 겹치면 위로 밀어 올림
     const boxW = btn.offsetWidth || 130;
     const boxH = btn.offsetHeight || 58;
+    // 화면 밖으로 잘리지 않도록 좌우 안쪽으로 붙여 준다
+    const minX = boxW / 2 + 8;
+    const maxX = Math.max(minX, w - boxW / 2 - 8);
+    const x = clamp((_v.x * 0.5 + 0.5) * w, minX, maxX);
+    let y = (-_v.y * 0.5 + 0.5) * h;
+    // 간단한 겹침 방지: 앞서 배치된 명판과 겹치면 위로 밀어 올림
     const rect = { left: x - boxW / 2, right: x + boxW / 2, top: y - boxH, bottom: y };
     for (let guard = 0; guard < 6; guard += 1) {
       let collision = null;
