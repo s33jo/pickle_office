@@ -6065,6 +6065,10 @@ textarea.command-input:focus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  /* 멤버가 홀수(7명)일 때 마지막 카드가 빈 칸을 채우도록 */
+  .member-grid.member-strip > .member-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .member-card.compact-member {
     padding: 12px 10px 9px;
     gap: 7px;
