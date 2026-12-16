@@ -2070,7 +2070,7 @@ function buildWatchDisplay(member) {
   textures.push(...watch.textures);
 
   // 부티크 스포트라이트 (따뜻한 조명)
-  const spot = new THREE.SpotLight(0xffd9a8, 11, 3.2, 0.40, 0.94, 1.5);
+  const spot = new THREE.SpotLight(0xffd9a8, 9, 3.2, 0.36, 0.95, 1.5);
   spot.position.set(0.02, 1.42, 0.42);
   spot.target.position.set(0, 0.30, 0);
   group.add(spot);
