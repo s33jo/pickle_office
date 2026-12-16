@@ -42,21 +42,33 @@ export default {
         return Response.json({ error: "GEMINI_API_KEY secret is not configured" }, { status: 500, headers: cors });
       }
 
-      const res = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-          }),
+      const callGemini = async (useSearch) => {
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+        };
+        if (useSearch) {
+          payload.tools = [{ google_search: {} }];
         }
-      );
+        return fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": env.GEMINI_API_KEY,
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+      };
 
-      const data = await res.json();
+      let res = await callGemini(true);
+      let data = await res.json();
+      if (!res.ok) {
+        // Fallback without google_search if grounding is unsupported or fails
+        res = await callGemini(false);
+        data = await res.json();
+      }
       if (!res.ok) {
         return Response.json(
           { error: data?.error?.message || `Gemini HTTP ${res.status}` },
