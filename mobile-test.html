@@ -164,7 +164,19 @@
 
     if (new URLSearchParams(location.search).get('swipe') === '1') {
       phone.addEventListener('load', () => {
-        setTimeout(() => { try { measure(); swipeTest(); } catch (err) { console.warn('swipe test 실패', err); } }, 12000);
+        /* 데이터(카드)가 도착할 때까지 기다렸다가 한 번만 검사한다 */
+        let tries = 0;
+        const timer = setInterval(() => {
+          tries += 1;
+          let ready = false;
+          try {
+            ready = Boolean(phone.contentDocument.querySelector('.compare-slot[data-member-id]'));
+          } catch (err) { ready = false; }
+          if (ready || tries > 50) {
+            clearInterval(timer);
+            try { measure(); swipeTest(); } catch (err) { console.warn('swipe test 실패', err); }
+          }
+        }, 1000);
       });
     }
   </script>
