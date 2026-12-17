@@ -7490,8 +7490,8 @@ html {
 
 /* --- 카드 위 좌우 스와이프 · 전환 슬라이드 ------------------------------- */
 .compare-grid {
-  /* 가로 팬을 막아 페이지 가로 스크롤이 생기지 않게 한다 (세로 스크롤은 그대로) */
-  touch-action: pan-y;
+  /* 가로 팬을 막아 페이지 가로 스크롤이 생기지 않게 한다 (세로 스크롤·핀치 줌은 그대로) */
+  touch-action: pan-y pinch-zoom;
 }
 .compare-slot.is-nav-swap {
   animation: compareNavSwap 0.52s cubic-bezier(0.22, 1, 0.36, 1) 1;
