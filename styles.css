@@ -1771,13 +1771,8 @@ code {
   border-radius: var(--radius-xs);
   padding: 11px 12px;
   min-height: 88px;
-  max-height: 300px;
-  overflow-y: auto;
-  /* 2026-12-17j · 카드 끝에서 페이지로 스크롤이 이어진다(contain 은 체인을 막는다) */
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(200, 162, 83, 0.5) transparent;
+  /* 2026-12-17k · 내부 스크롤 없음 — 답변은 끝까지 펼쳐지고 페이지 스크롤 하나로 내린다 */
+  overflow: visible;
 }
 .slot-answer-text {
   font-size: 12.5px;
@@ -1880,12 +1875,9 @@ code {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 520px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  /* 2026-12-17k · 내부 스크롤 없음 — 지시 기록도 페이지 스크롤 하나로 내린다 */
+  overflow: visible;
   padding-right: 3px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(200, 162, 83, 0.5) transparent;
 }
 
 .history-item {
@@ -5103,7 +5095,9 @@ textarea.command-input:focus {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* 최근 지시 탭은 가로로만 움직인다 (세로 내부 스크롤 없음) */
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 2px 2px 4px;
   min-width: 0;
   scrollbar-width: thin;
@@ -5431,13 +5425,8 @@ textarea.command-input:focus {
   border-radius: 10px;
   padding: 12px 13px;
   min-height: 56px;
-  max-height: 380px;
-  overflow-y: auto;
-  /* 2026-12-17j · 카드 끝에서 페이지로 스크롤이 이어진다(contain 은 체인을 막는다) */
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  /* 2026-12-17k · 내부 스크롤 없음 — 답변은 끝까지 펼쳐지고 페이지 스크롤 하나로 내린다 */
+  overflow: visible;
 }
 .slot-answer-text {
   font-family: var(--font-sans);
@@ -5737,7 +5726,6 @@ textarea.command-input:focus {
 
 .history-list {
   gap: 8px;
-  max-height: 420px;
 }
 .history-item {
   background: #132229;
