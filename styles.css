@@ -242,7 +242,7 @@ code {
 }
 
 .topbar-inner {
-  width: min(1460px, 100%);
+  width: min(1700px, 100%);
   margin: 0 auto;
   padding: 12px clamp(12px, 3vw, 30px);
   min-height: 74px;
@@ -7662,6 +7662,181 @@ html {
   }
   .topbar-glass .btn-refresh .refresh-label {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   2026-12-17p · 상단 바 슬림화(실시간 배지·방 코드 축소) + 4개 자동 AI 바로가기
+   ========================================================================== */
+.mode-label-short {
+  display: none;
+}
+
+.topbar-glass .ai-quick-jumps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.topbar-glass .ai-jump-btn {
+  --ai-jump-accent: #9fe7c0;
+  flex: none;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f6efdc;
+  background: rgba(10, 16, 28, 0.5);
+  border: 1px solid rgba(232, 212, 158, 0.24);
+  white-space: nowrap;
+}
+.topbar-glass .ai-jump-btn[data-ai-jump="pickle"] { --ai-jump-accent: #6fe3a6; }
+.topbar-glass .ai-jump-btn[data-ai-jump="gemini"] { --ai-jump-accent: #8fa8ff; }
+.topbar-glass .ai-jump-btn[data-ai-jump="groq"] { --ai-jump-accent: #f9a256; }
+.topbar-glass .ai-jump-btn[data-ai-jump="openrouter"] { --ai-jump-accent: #b69cff; }
+.topbar-glass .ai-jump-btn:hover,
+.topbar-glass .ai-jump-btn:focus-visible {
+  color: #fffaf0;
+  background: rgba(232, 212, 158, 0.14);
+  border-color: var(--ai-jump-accent);
+  box-shadow: 0 0 14px -6px var(--ai-jump-accent);
+}
+.topbar-glass .ai-jump-btn:active {
+  transform: translateY(1px);
+}
+.topbar-glass .ai-jump-btn .ai-jump-icon {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+}
+.topbar-glass .ai-jump-btn .ai-jump-label {
+  display: inline;
+}
+
+/* 좁은 화면: 상단 바 AI 버튼은 이모지 아이콘만 */
+@media (max-width: 1100px) {
+  .topbar-glass .ai-jump-btn .ai-jump-label {
+    display: none;
+  }
+  .topbar-glass .ai-jump-btn {
+    padding: 6px 8px;
+  }
+}
+
+/* 태블릿 폭(≤720px): 상단 액션 간격을 조금 줄여 한 줄에 맞춘다 */
+@media (max-width: 720px) {
+  .topbar-glass .topbar-actions {
+    gap: 5px;
+  }
+}
+
+/* 모바일(≤480px): 실시간 연결 배지 → ● 연결, 방 코드는 방: 접두사 없이 코드만 */
+@media (max-width: 480px) {
+  .topbar-glass .mode-badge {
+    padding: 4px 6px;
+    font-size: 9.5px;
+    gap: 4px;
+    max-width: none;
+  }
+  .topbar-glass .mode-badge #modeLabel {
+    display: none;
+  }
+  .topbar-glass .mode-label-short {
+    display: inline;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-glass .mode-badge .mode-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+  }
+  .topbar-glass .chip-room {
+    padding: 4px 7px;
+    font-size: 9.5px;
+    gap: 0;
+    max-width: 92px;
+  }
+  .topbar-glass .chip-room .chip-label {
+    display: none;
+  }
+  .topbar-glass .chip-room .chip-value {
+    max-width: 76px;
+  }
+  .topbar-glass .chip-room .chip-caret {
+    display: none;
+  }
+  .topbar-glass .ai-quick-jumps {
+    gap: 2px;
+  }
+  .topbar-glass .ai-jump-btn {
+    padding: 4px 5px;
+    gap: 0;
+    font-size: 11px;
+  }
+  .topbar-glass .ai-jump-btn .ai-jump-icon {
+    font-size: 12px;
+  }
+  /* 431~480px도 430px 이하와 같은 촘촘한 한 줄 배열을 유지한다 */
+  .topbar-glass .topbar-actions {
+    gap: 3px;
+  }
+  .topbar-glass .brand-text {
+    max-width: 92px;
+  }
+  .topbar-glass .brand-title {
+    font-size: 16.5px;
+  }
+  .topbar-glass .btn-refresh {
+    padding: 5px 6px;
+    font-size: 10px;
+    gap: 0;
+    flex: none;
+  }
+  .topbar-glass .btn-refresh .refresh-label {
+    display: none;
+  }
+  .topbar-glass .btn-history {
+    padding: 5px 6px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .topbar-glass .btn-history .history-icon {
+    font-size: 10.5px;
+  }
+  .topbar-glass .btn-history .history-label-full {
+    display: none;
+  }
+  .topbar-glass .btn-history .history-label-short {
+    display: inline;
+  }
+  .topbar-glass #openProfileBtn {
+    padding: 5px 6px;
+  }
+  .topbar-glass #openProfileBtn .hide-xs {
+    display: none;
+  }
+  .topbar-glass .scene-toggle {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar-glass .topbar-actions {
+    gap: 2px;
+  }
+  .topbar-glass .mode-badge {
+    padding: 4px 5px;
+  }
+  .topbar-glass .chip-room {
+    padding: 4px 5px;
+  }
+  .topbar-glass .ai-jump-btn {
+    padding: 4px 3px;
   }
 }
 

@@ -97,11 +97,11 @@ const NOTE_KIND = {
 };
 
 const MODE_META = {
-  demo: { label: '로컬 데모 모드', cls: 'mode-demo' },
-  'demo-fallback': { label: '데모 모드 · DB 연결 실패', cls: 'mode-error' },
-  'firebase-connecting': { label: '실시간 연결 중…', cls: 'mode-connecting' },
-  'firebase-connected': { label: '실시간 연결됨', cls: 'mode-online' },
-  'firebase-disconnected': { label: '연결 대기 중…', cls: 'mode-offline' },
+  demo: { label: '로컬 데모 모드', short: '데모', cls: 'mode-demo' },
+  'demo-fallback': { label: '데모 모드 · DB 연결 실패', short: '데모', cls: 'mode-error' },
+  'firebase-connecting': { label: '실시간 연결 중…', short: '연결 중', cls: 'mode-connecting' },
+  'firebase-connected': { label: '실시간 연결됨', short: '연결', cls: 'mode-online' },
+  'firebase-disconnected': { label: '연결 대기 중…', short: '대기', cls: 'mode-offline' },
 };
 
 /* 지시 기록 페이지당 건수 */
@@ -1014,9 +1014,14 @@ function setMode(mode) {
   state.mode = mode;
   const meta = MODE_META[mode] || MODE_META.demo;
   const badge = $('#modeButton');
-  if (badge) badge.className = `mode-badge ${meta.cls}`;
+  if (badge) {
+    badge.className = `mode-badge ${meta.cls}`;
+    badge.setAttribute('aria-label', `${meta.label} · DB 설정 열기`);
+  }
   const label = $('#modeLabel');
   if (label) label.textContent = meta.label;
+  const labelShort = $('#modeLabelShort');
+  if (labelShort) labelShort.textContent = meta.short || meta.label;
   renderBanner();
 }
 
@@ -2173,8 +2178,14 @@ function scrollToCompareSlot(memberId) {
     if (!board) return;
     const slot = compareSlotFor(memberId);
     const target = slot || board;
+    // 답변 카드가 화면보다 크면 제목이 맨 위에 오도록, 짧으면 가운데에 맞춘다
+    let block = 'start';
+    if (slot) {
+      const rect = slot.getBoundingClientRect();
+      block = rect.height > window.innerHeight * 0.82 ? 'start' : 'center';
+    }
     try {
-      target.scrollIntoView({ behavior: 'smooth', block: slot ? 'center' : 'start' });
+      target.scrollIntoView({ behavior: 'smooth', block });
     } catch (error) {
       target.scrollIntoView();
     }
@@ -2310,11 +2321,53 @@ function jumpToHistorySection() {
   historyFlashTimer = window.setTimeout(() => section.classList.remove('is-jump-flash'), 2000);
 }
 
-/* 비교 보드에서 지금 보고 있는 AI (없으면 첫 카드) */
+/* 비교 보드에서 지금 화면에 보고 있는 AI — 강조 카드가 보이면 그 카드,
+   아니면 뷰포트(상단 바 아래)에 가장 많이 드러난 카드를 고른다. 피클을 기본값으로 고정하지 않는다. */
+function visibleCompareMemberId() {
+  const grid = $('#compareGrid');
+  if (!grid) return null;
+  const slots = $$('.compare-slot[data-member-id]', grid);
+  if (!slots.length) return null;
+
+  const topbar = $('#topbar');
+  const viewTop = topbar ? topbar.getBoundingClientRect().bottom : 0;
+  const viewBottom = window.innerHeight || document.documentElement.clientHeight || 0;
+
+  const visibleHeight = (slot) => {
+    const rect = slot.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return 0;
+    return Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop);
+  };
+
+  // 명시적으로 고른 AI(강조 카드)가 화면에 남아 있으면 그 카드를 유지한다
+  if (state.compareHighlightId) {
+    const chosen = compareSlotFor(state.compareHighlightId);
+    if (chosen && visibleHeight(chosen) > 24) return state.compareHighlightId;
+  }
+
+  let bestId = null;
+  let bestScore = 0;
+  const mid = (viewTop + viewBottom) / 2;
+  for (const slot of slots) {
+    const rect = slot.getBoundingClientRect();
+    const visible = visibleHeight(slot);
+    if (visible <= 0) continue;
+    const shownCenter = (Math.max(rect.top, viewTop) + Math.min(rect.bottom, viewBottom)) / 2;
+    // 많이 보이는 카드 우선, 비슷하면 화면 가운데에 가까운 카드
+    const score = visible * 1000 - Math.abs(shownCenter - mid);
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = slot.dataset.memberId || null;
+    }
+  }
+  if (bestId) return bestId;
+  // 화면에 카드가 전혀 없으면(지시 카드 위쪽 등) 특정 AI를 강제로 고르지 않는다.
+  // → 이전/다음 전환이 다른 AI(예: 피클)로 스크롤되지 않고 제자리에서 바뀐다.
+  return null;
+}
+
 function currentCompareMemberId() {
-  if (state.compareHighlightId) return state.compareHighlightId;
-  const slot = $('#compareGrid .compare-slot[data-member-id]');
-  return slot ? slot.dataset.memberId : null;
+  return visibleCompareMemberId();
 }
 
 /* 지금 선택한 지시가 최근 지시 목록에서 몇 번째인지 (0 = 가장 최근) */
@@ -2322,6 +2375,22 @@ function instructionPosition() {
   const all = sortInstructionsDesc(instructionList());
   const index = all.findIndex((ins) => ins.id === state.selectedInstructionId);
   return { all, index: index < 0 ? 0 : index, total: all.length };
+}
+
+/* html { scroll-behavior: smooth } 때문에 일반 scrollBy도 부드럽게 움직인다.
+   전환 순간 카드 위치를 그대로 지키려면 애니메이션 없는 즉시 스크롤이 필요하다. */
+function scrollWindowByInstant(deltaY) {
+  if (!deltaY || Math.abs(deltaY) < 0.5) return;
+  const root = document.documentElement;
+  const previous = root.style.scrollBehavior;
+  root.style.scrollBehavior = 'auto';
+  try {
+    window.scrollBy(0, deltaY);
+  } catch (error) {
+    window.scrollBy(0, deltaY);
+  } finally {
+    root.style.scrollBehavior = previous;
+  }
 }
 
 /* direction: +1 = 이전(더 오래된) 지시, -1 = 다음(더 최신) 지시 */
@@ -2339,6 +2408,20 @@ function stepInstruction(direction, memberId) {
 
   const target = all[nextIndex];
   const focusMemberId = memberId || currentCompareMemberId();
+
+  // 전환 전에 보고 있던 같은 AI 카드의 화면 위치를 기억한다
+  const anchorBefore = focusMemberId ? compareSlotFor(focusMemberId) : null;
+  let anchorTopBefore = null;
+  let anchorWasVisible = false;
+  if (anchorBefore) {
+    const rect = anchorBefore.getBoundingClientRect();
+    const topbar = $('#topbar');
+    const viewTop = topbar ? topbar.getBoundingClientRect().bottom : 0;
+    const viewBottom = window.innerHeight || document.documentElement.clientHeight || 0;
+    anchorTopBefore = rect.top;
+    anchorWasVisible = rect.bottom > viewTop && rect.top < viewBottom;
+  }
+
   state.selectedInstructionId = target.id;
   if (focusMemberId) {
     state.compareHighlightId = focusMemberId;
@@ -2350,27 +2433,23 @@ function stepInstruction(direction, memberId) {
   renderMembers();
 
   if (focusMemberId) {
-    // 같은 AI 카드를 화면에 유지하면서 슬라이드 인 효과를 준다
+    // 같은 AI 카드를 화면의 같은 자리에 둔 채 내용만 바꾼다.
+    // (피클 등 다른 카드로 강제 스크롤하지 않는다)
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
         const slot = compareSlotFor(focusMemberId);
-        if (slot) {
-          // 카드가 화면보다 크면 제목부터 보이도록 위쪽에 맞춘다
-          const block = slot.getBoundingClientRect().height > window.innerHeight * 0.82 ? 'start' : 'center';
-          try {
-            slot.scrollIntoView({ behavior: 'smooth', block });
-          } catch (error) {
-            slot.scrollIntoView();
-          }
-          slot.classList.remove('is-nav-swap');
-          slot.style.setProperty('--nav-from', direction > 0 ? '26px' : '-26px');
-          void slot.offsetWidth;
-          slot.classList.add('is-nav-swap');
-          window.setTimeout(() => slot.classList.remove('is-nav-swap'), 620);
-        } else {
-          const board = $('#compareCard');
-          if (board) board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!slot) return;
+        if (anchorWasVisible && anchorTopBefore !== null) {
+          // 같은 AI 카드를 화면의 같은 자리에 둔다
+          const afterTop = slot.getBoundingClientRect().top;
+          scrollWindowByInstant(afterTop - anchorTopBefore);
         }
+        // 보고 있던 카드가 없었다면 아무 곳으로도 스크롤하지 않는다(제자리 전환).
+        slot.classList.remove('is-nav-swap');
+        slot.style.setProperty('--nav-from', direction > 0 ? '26px' : '-26px');
+        void slot.offsetWidth;
+        slot.classList.add('is-nav-swap');
+        window.setTimeout(() => slot.classList.remove('is-nav-swap'), 620);
       }),
     );
   }
@@ -2382,6 +2461,18 @@ function stepInstruction(direction, memberId) {
     { duration: 1600 },
   );
   return true;
+}
+
+/* 상단 바 4개 자동 AI 바로가기 — 그 AI의 답변 카드로 부드럽게 이동하고 잠깐 강조한다 */
+function jumpToAutoAiCard(memberId) {
+  const member = getMemberById(memberId);
+  if (!member) return;
+  focusCompareOnMember(memberId);
+  if (state.selectedInstructionId) expandCardIfCollapsed(state.selectedInstructionId, memberId);
+  renderMembers();
+  renderCompare();
+  renderHistory();
+  scrollToCompareSlot(memberId);
 }
 
 /* 좌우 스와이프 — 카드 위에서 가로로 밀면 이전/다음 지시 답변 */
@@ -5020,6 +5111,14 @@ function bindEvents() {
 
   on('#refreshRoomBtn', 'click', handleRefreshRoom);
   on('#jumpHistoryBtn', 'click', jumpToHistorySection);
+  const aiQuickJumps = $('#aiQuickJumps');
+  if (aiQuickJumps) {
+    aiQuickJumps.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-ai-jump]');
+      if (!btn) return;
+      jumpToAutoAiCard(btn.dataset.aiJump);
+    });
+  }
   on('#openProfileBtn', 'click', openProfileDialog);
   on('#editProfileBtn', 'click', openProfileDialog);
   on('#openDbSettingsBtn', 'click', openDbDialog);

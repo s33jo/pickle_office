@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261217o">
+  <link rel="stylesheet" href="styles.css?v=20261217p">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -65,9 +65,10 @@
       </a>
 
       <div class="topbar-actions">
-        <button class="mode-badge mode-demo" id="modeButton" type="button" title="실시간 DB 연결 상태 · 설정 열기" aria-haspopup="dialog">
+        <button class="mode-badge mode-demo" id="modeButton" type="button" title="실시간 DB 연결 상태 · 설정 열기" aria-label="로컬 데모 모드 · DB 설정 열기" aria-haspopup="dialog">
           <span class="mode-dot" aria-hidden="true"></span>
           <span id="modeLabel" aria-live="polite">로컬 데모 모드</span>
+          <span id="modeLabelShort" class="mode-label-short" aria-hidden="true">데모</span>
         </button>
 
         <button class="chip chip-room" id="roomButton" type="button" title="실시간 DB · 방 코드 바꾸기 / 초대 링크 복사" aria-haspopup="dialog">
@@ -86,6 +87,13 @@
           title="지시 기록 카드로 바로 가기" aria-label="지시 기록으로 바로 가기">
           <span class="history-icon" aria-hidden="true">📜</span><span class="history-label history-label-full">지시 기록</span><span class="history-label history-label-short" aria-hidden="true">기록</span>
         </button>
+
+        <div class="ai-quick-jumps" id="aiQuickJumps" role="group" aria-label="자동 답변 AI 카드로 바로 가기">
+          <button class="btn btn-ghost btn-sm ai-jump-btn" type="button" data-ai-jump="pickle" title="피클 답변 카드로 바로 가기" aria-label="피클 답변 카드로 바로 가기"><span class="ai-jump-icon" aria-hidden="true">🥒</span><span class="ai-jump-label">피클</span></button>
+          <button class="btn btn-ghost btn-sm ai-jump-btn" type="button" data-ai-jump="gemini" title="제미나이 답변 카드로 바로 가기" aria-label="제미나이 답변 카드로 바로 가기"><span class="ai-jump-icon" aria-hidden="true">✨</span><span class="ai-jump-label">제미나이</span></button>
+          <button class="btn btn-ghost btn-sm ai-jump-btn" type="button" data-ai-jump="groq" title="그록 답변 카드로 바로 가기" aria-label="그록 답변 카드로 바로 가기"><span class="ai-jump-icon" aria-hidden="true">⚡</span><span class="ai-jump-label">그록</span></button>
+          <button class="btn btn-ghost btn-sm ai-jump-btn" type="button" data-ai-jump="openrouter" title="오픈라우터 답변 카드로 바로 가기" aria-label="오픈라우터 답변 카드로 바로 가기"><span class="ai-jump-icon" aria-hidden="true">🌐</span><span class="ai-jump-label">오픈라우터</span></button>
+        </div>
 
         <button class="btn btn-ghost btn-sm" id="openDbSettingsBtn" type="button" aria-label="DB 연결 설정" title="DB 연결 설정">
           <span aria-hidden="true">⚙️</span><span class="hide-sm">DB 설정</span>
@@ -558,7 +566,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261217o"></script>
-  <script type="module" src="app.js?v=20261217o"></script>
+  <script type="module" src="scene.js?v=20261217p"></script>
+  <script type="module" src="app.js?v=20261217p"></script>
 </body>
 </html>
