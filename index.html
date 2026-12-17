@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261217k">
+  <link rel="stylesheet" href="styles.css?v=20261217l">
   <script>
     /* 진단용: 콘솔 오류를 모아 두는 작은 기록기 (사용 화면에는 영향 없음) */
     (function () {
@@ -80,6 +80,11 @@
         <button class="btn btn-ghost btn-sm btn-refresh" id="refreshRoomBtn" type="button"
           title="최신 답변 다시 불러오기 (Shift+클릭: 페이지 새로고침)" aria-label="최신 답변 다시 불러오기">
           <span class="refresh-icon" aria-hidden="true">🔄</span><span class="refresh-label">새로고침</span>
+        </button>
+
+        <button class="btn btn-ghost btn-sm btn-history" id="jumpHistoryBtn" type="button"
+          title="지시 기록 카드로 바로 가기" aria-label="지시 기록으로 바로 가기">
+          <span class="history-icon" aria-hidden="true">📜</span><span class="history-label history-label-full">지시 기록</span><span class="history-label history-label-short" aria-hidden="true">기록</span>
         </button>
 
         <button class="btn btn-ghost btn-sm" id="openDbSettingsBtn" type="button" aria-label="DB 연결 설정" title="DB 연결 설정">
@@ -240,7 +245,7 @@
 
     <!-- ④ 지시 기록 + 공유 메모 -->
     <div class="layout-row layout-row-bottom">
-      <section class="card history-card" aria-labelledby="historyTitle">
+      <section class="card history-card" id="historySection" tabindex="-1" aria-labelledby="historyTitle">
         <div class="card-head">
           <div>
             <p class="eyebrow">The Ledger · Instruction Archive</p>
@@ -250,6 +255,7 @@
         </div>
         <p class="card-sub">지시를 누르면 위 비교 보드에서 다시 볼 수 있어요.</p>
         <ul class="history-list" id="historyList" aria-live="polite"></ul>
+        <nav class="history-pager" id="historyPager" aria-label="지시 기록 페이지" hidden></nav>
       </section>
 
       <section class="card feed-card" aria-labelledby="feedTitle">
@@ -552,7 +558,7 @@
     <div class="noscript">합동 비서실을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div>
   </noscript>
 
-  <script type="module" src="scene.js?v=20261217k"></script>
-  <script type="module" src="app.js?v=20261217k"></script>
+  <script type="module" src="scene.js?v=20261217l"></script>
+  <script type="module" src="app.js?v=20261217l"></script>
 </body>
 </html>

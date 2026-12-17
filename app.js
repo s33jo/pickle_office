@@ -104,6 +104,9 @@ const MODE_META = {
   'firebase-disconnected': { label: '연결 대기 중…', cls: 'mode-offline' },
 };
 
+/* 지시 기록 페이지당 건수 */
+const HISTORY_PAGE_SIZE = 10;
+
 /* --------------------------------------------------------------------------
    작은 유틸
    -------------------------------------------------------------------------- */
@@ -515,6 +518,9 @@ const state = {
   answerWatch: new Set(), // 이번 접속에서 보낸 지시 — 답변이 도착하면 바로 보기 토스트를 띄운다
   memberDialog: { memberId: null, instructionId: null },
   feedFilter: 'all',
+  historyPage: 1, // 지시 기록 페이지 (1 = 최신 10개)
+  historySelectionId: null, // 페이지를 따라가야 하는 선택 지시
+  historyTotalSeen: 0,
   backend: null,
   mode: 'demo',
   firebaseConfig: null,
@@ -2269,6 +2275,167 @@ function selectInstruction(id) {
 }
 
 /* --------------------------------------------------------------------------
+   📜 지시 기록 바로가기 + 답변 카드 좌우 스와이프/이전·다음
+   -------------------------------------------------------------------------- */
+/* 상단 바 ‘📜 기록’ — 지시 기록 카드로 부드럽게 이동하고 잠깐 강조한다 */
+let historyFlashTimer = null;
+function jumpToHistorySection() {
+  const section = $('#historySection');
+  if (!section) return;
+
+  // 접힌 패널/숨김 상태여도 먼저 펼쳐서 보이게 한다
+  let node = section;
+  while (node && node.nodeType === 1) {
+    if (node.hidden) node.hidden = false;
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' && node !== section) node.style.display = '';
+    node = node.parentElement;
+  }
+
+  const scroll = () => {
+    try {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+      section.scrollIntoView();
+    }
+  };
+  scroll();
+  // 3D 캔버스·폰트 로딩으로 위치가 밀릴 때를 대비해 한 번 더 맞춘다
+  window.setTimeout(scroll, 420);
+
+  section.classList.remove('is-jump-flash');
+  void section.offsetWidth;
+  section.classList.add('is-jump-flash');
+  if (historyFlashTimer) window.clearTimeout(historyFlashTimer);
+  historyFlashTimer = window.setTimeout(() => section.classList.remove('is-jump-flash'), 2000);
+}
+
+/* 비교 보드에서 지금 보고 있는 AI (없으면 첫 카드) */
+function currentCompareMemberId() {
+  if (state.compareHighlightId) return state.compareHighlightId;
+  const slot = $('#compareGrid .compare-slot[data-member-id]');
+  return slot ? slot.dataset.memberId : null;
+}
+
+/* 지금 선택한 지시가 최근 지시 목록에서 몇 번째인지 (0 = 가장 최근) */
+function instructionPosition() {
+  const all = sortInstructionsDesc(instructionList());
+  const index = all.findIndex((ins) => ins.id === state.selectedInstructionId);
+  return { all, index: index < 0 ? 0 : index, total: all.length };
+}
+
+/* direction: +1 = 이전(더 오래된) 지시, -1 = 다음(더 최신) 지시 */
+function stepInstruction(direction, memberId) {
+  const { all, index, total } = instructionPosition();
+  if (total < 2) {
+    showToast('아직 넘겨 볼 지시가 하나뿐이에요.', 'info', { duration: 1400 });
+    return false;
+  }
+  const nextIndex = index + direction;
+  if (nextIndex < 0 || nextIndex >= total) {
+    showToast(direction > 0 ? '가장 오래된 지시예요.' : '가장 최근 지시예요.', 'info', { duration: 1400 });
+    return false;
+  }
+
+  const target = all[nextIndex];
+  const focusMemberId = memberId || currentCompareMemberId();
+  state.selectedInstructionId = target.id;
+  if (focusMemberId) {
+    state.compareHighlightId = focusMemberId;
+    expandCardIfCollapsed(target.id, focusMemberId);
+  }
+
+  renderCompare();
+  renderHistory();
+  renderMembers();
+
+  if (focusMemberId) {
+    // 같은 AI 카드를 화면에 유지하면서 슬라이드 인 효과를 준다
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        const slot = compareSlotFor(focusMemberId);
+        if (slot) {
+          try {
+            slot.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          } catch (error) {
+            slot.scrollIntoView();
+          }
+          slot.classList.remove('is-nav-swap');
+          void slot.offsetWidth;
+          slot.classList.add('is-nav-swap');
+          window.setTimeout(() => slot.classList.remove('is-nav-swap'), 620);
+        } else {
+          const board = $('#compareCard');
+          if (board) board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }),
+    );
+  }
+
+  const member = focusMemberId ? getMemberById(focusMemberId) : null;
+  showToast(
+    `📜 ${nextIndex + 1}/${total} · ${member ? member.name + ' · ' : ''}${direction > 0 ? '이전' : '다음'} 지시 답변`,
+    'info',
+    { duration: 1600 },
+  );
+  return true;
+}
+
+/* 좌우 스와이프 — 카드 위에서 가로로 밀면 이전/다음 지시 답변 */
+const SWIPE_MIN_DX = 56;
+const SWIPE_RATIO = 1.4;
+let compareSwipe = null;
+
+function swipeBlockedTarget(target) {
+  if (!target || typeof target.closest !== 'function') return true;
+  // 버튼·링크·입력·textarea 위에서는 스와이프하지 않는다 (누르거나 글자 선택)
+  if (target.closest('button, a, input, textarea, select, label, [contenteditable="true"]')) return true;
+  const selection = window.getSelection ? window.getSelection() : null;
+  if (selection && selection.type === 'Range' && String(selection).length > 0) return true;
+  return false;
+}
+
+function bindCompareSwipe() {
+  const grid = $('#compareGrid');
+  if (!grid || grid.dataset.swipeBound === '1') return;
+  grid.dataset.swipeBound = '1';
+
+  grid.addEventListener(
+    'touchstart',
+    (event) => {
+      compareSwipe = null;
+      if (event.touches.length !== 1) return;
+      if (swipeBlockedTarget(event.target)) return;
+      const slot = event.target.closest ? event.target.closest('.compare-slot') : null;
+      if (!slot) return;
+      const touch = event.touches[0];
+      compareSwipe = { x: touch.clientX, y: touch.clientY, memberId: slot.dataset.memberId || null };
+    },
+    { passive: true },
+  );
+
+  grid.addEventListener(
+    'touchend',
+    (event) => {
+      const start = compareSwipe;
+      compareSwipe = null;
+      if (!start) return;
+      const touch = event.changedTouches && event.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dx) < SWIPE_MIN_DX) return;
+      if (Math.abs(dx) <= Math.abs(dy) * SWIPE_RATIO) return; // 세로 스크롤이면 무시
+      // 왼쪽으로 밀면 다음(최신), 오른쪽으로 밀면 이전(더 오래된) 지시
+      stepInstruction(dx < 0 ? -1 : 1, start.memberId);
+    },
+    { passive: true },
+  );
+
+  grid.addEventListener('touchcancel', () => { compareSwipe = null; }, { passive: true });
+}
+
+/* --------------------------------------------------------------------------
    AI 자동 답변 (Cloudflare Worker 중계) — 제미나이 ✨ · 그록 ⚡ · 오픈라우터 🌐
    - AI_RELAY_URL 로 { prompt, provider } 를 보내 답변을 받아 responses/{instId}/{memberId} 에 기록
    - 실패해도 슬롯이 '작업중'에 갇히지 않도록 항상 '대기중'으로 되돌린다
@@ -3322,6 +3489,10 @@ function renderCompare() {
   const stats = responseStats(selected);
   if (progress) progress.textContent = `${stats.done}/${stats.total}`;
 
+  // ‹ 이전 / 다음 › — 최근 지시부터 순서 (0 = 가장 최근)
+  const navTotal = all.length;
+  const navIndex = Math.max(0, all.findIndex((ins) => ins.id === selected.id));
+
   renderCompareTabs(all, selected.id);
   renderCompareCounts(selected);
   renderSendStatus();
@@ -3350,13 +3521,50 @@ function renderCompare() {
           ),
         ),
         h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn btn-primary btn-sm instruction-copy-btn',
-            on: { click: () => copyInstructionText(selected.id) },
-          },
-          '📋 지시문 복사',
+          'div',
+          { class: 'instruction-actions' },
+          h(
+            'div',
+            { class: 'instruction-nav', role: 'group', 'aria-label': '같은 AI의 이전·다음 지시 답변' },
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn btn-ghost btn-xs instruction-nav-btn',
+                disabled: navIndex <= 0,
+                title: '이전(더 오래된) 지시 답변',
+                'aria-label': '이전(더 오래된) 지시 답변 보기',
+                on: { click: () => stepInstruction(1, currentCompareMemberId()) },
+              },
+              '‹ 이전',
+            ),
+            h(
+              'span',
+              { class: 'instruction-nav-pos', title: `최근 지시부터 ${navIndex + 1}/${navTotal}`, 'aria-live': 'polite' },
+              `${navIndex + 1}/${navTotal}`,
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn btn-ghost btn-xs instruction-nav-btn',
+                disabled: navIndex >= navTotal - 1,
+                title: '다음(더 최신) 지시 답변',
+                'aria-label': '다음(더 최신) 지시 답변 보기',
+                on: { click: () => stepInstruction(-1, currentCompareMemberId()) },
+              },
+              '다음 ›',
+            ),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-primary btn-sm instruction-copy-btn',
+              on: { click: () => copyInstructionText(selected.id) },
+            },
+            '📋 지시문 복사',
+          ),
         ),
       ),
       h('p', { class: 'instruction-text' }, selected.text),
@@ -3467,12 +3675,69 @@ async function updateSlotStatus(instructionId, memberId, status) {
 function renderHistory() {
   const list = $('#historyList');
   const count = $('#historyCount');
+  const pager = $('#historyPager');
   if (!list) return;
 
   const all = sortInstructionsDesc(instructionList());
   if (count) count.textContent = String(all.length);
 
+  const renderPager = (info) => {
+    if (!pager) return;
+    if (!info || info.total === 0) {
+      pager.replaceChildren();
+      pager.hidden = true;
+      return;
+    }
+    pager.hidden = false;
+    const pageBtn = (page, label, opts = {}) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `history-page-btn${opts.current ? ' is-current' : ''}${opts.nav ? ' is-nav' : ''}`,
+          'aria-label': opts.ariaLabel || `${page}페이지 보기`,
+          'aria-current': opts.current ? 'page' : undefined,
+          disabled: Boolean(opts.disabled),
+          on: { click: () => goToHistoryPage(page) },
+        },
+        label,
+      );
+
+    const numbers = [];
+    const total = info.totalPages;
+    const current = info.page;
+    const push = (page) => numbers.push(pageBtn(page, String(page), { current: page === current }));
+    if (total <= 7) {
+      for (let page = 1; page <= total; page += 1) push(page);
+    } else {
+      const startPage = Math.max(1, Math.min(current - 2, total - 4));
+      const endPage = Math.min(total, startPage + 4);
+      if (startPage > 1) {
+        push(1);
+        if (startPage > 2) numbers.push(h('span', { class: 'history-page-gap', 'aria-hidden': 'true' }, '…'));
+      }
+      for (let page = startPage; page <= endPage; page += 1) push(page);
+      if (endPage < total) {
+        if (endPage < total - 1) numbers.push(h('span', { class: 'history-page-gap', 'aria-hidden': 'true' }, '…'));
+        push(total);
+      }
+    }
+
+    pager.replaceChildren(
+      h('span', { class: 'history-pager-summary' }, `총 ${info.total}건 · ${info.page}/${info.totalPages} 페이지`),
+      h(
+        'div',
+        { class: 'history-pager-nav', role: 'group', 'aria-label': '지시 기록 페이지 이동' },
+        pageBtn(info.page - 1, '‹ 이전', { nav: true, disabled: info.page <= 1, ariaLabel: '이전 페이지' }),
+        ...numbers,
+        pageBtn(info.page + 1, '다음 ›', { nav: true, disabled: info.page >= info.totalPages, ariaLabel: '다음 페이지' }),
+      ),
+    );
+  };
+
   if (all.length === 0) {
+    state.historyPage = 1;
+    state.historyTotalSeen = 0;
     list.replaceChildren(
       h(
         'li',
@@ -3482,13 +3747,29 @@ function renderHistory() {
         h('p', {}, '통합 지시창에서 첫 지시를 보내면 여기에 차곡차곡 쌓여요.'),
       ),
     );
+    renderPager(null);
     return;
   }
 
+  const totalPages = Math.max(1, Math.ceil(all.length / HISTORY_PAGE_SIZE));
   const selectedId = state.selectedInstructionId || (all[0] && all[0].id);
 
+  // 새 지시가 쌓이면 1페이지(최신), 다른 지시를 고르면 그 지시가 있는 페이지로 따라간다
+  if (all.length > state.historyTotalSeen) state.historyPage = 1;
+  if (selectedId && selectedId !== state.historySelectionId) {
+    const index = all.findIndex((ins) => ins.id === selectedId);
+    if (index >= 0) state.historyPage = Math.floor(index / HISTORY_PAGE_SIZE) + 1;
+  }
+  state.historyTotalSeen = all.length;
+  state.historySelectionId = selectedId;
+  if (!Number.isFinite(state.historyPage)) state.historyPage = 1;
+  state.historyPage = Math.min(Math.max(1, Math.trunc(state.historyPage)), totalPages);
+
+  const startIndex = (state.historyPage - 1) * HISTORY_PAGE_SIZE;
+  const pageItems = all.slice(startIndex, startIndex + HISTORY_PAGE_SIZE);
+
   list.replaceChildren(
-    ...all.map((ins) => {
+    ...pageItems.map((ins) => {
       const targets = targetsOf(ins);
       const stats = responseStats(ins);
       const active = ins.id === selectedId;
@@ -3539,6 +3820,28 @@ function renderHistory() {
       );
     }),
   );
+
+  renderPager({ page: state.historyPage, totalPages, total: all.length });
+}
+
+function goToHistoryPage(page) {
+  const all = sortInstructionsDesc(instructionList());
+  const totalPages = Math.max(1, Math.ceil(all.length / HISTORY_PAGE_SIZE));
+  const next = Math.min(Math.max(1, Math.trunc(page) || 1), totalPages);
+  if (next === state.historyPage) return;
+  state.historyPage = next;
+  renderHistory();
+  // 페이지를 넘겨도 지시 기록 상단 위치를 유지한다
+  const section = $('#historySection');
+  if (section) {
+    const rect = section.getBoundingClientRect();
+    try {
+      section.scrollIntoView({ behavior: 'smooth', block: rect.top < 0 ? 'start' : 'nearest' });
+    } catch (error) {
+      section.scrollIntoView();
+    }
+  }
+  showToast(`🗂️ 지시 기록 ${next}/${totalPages} 페이지`, 'info', { duration: 1200 });
 }
 
 async function confirmDeleteInstruction(instruction) {
@@ -4713,6 +5016,7 @@ function bindEvents() {
   };
 
   on('#refreshRoomBtn', 'click', handleRefreshRoom);
+  on('#jumpHistoryBtn', 'click', jumpToHistorySection);
   on('#openProfileBtn', 'click', openProfileDialog);
   on('#editProfileBtn', 'click', openProfileDialog);
   on('#openDbSettingsBtn', 'click', openDbDialog);
@@ -4779,6 +5083,9 @@ function bindEvents() {
     const main = $('#main');
     if (main && typeof main.scrollIntoView === 'function') main.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+
+  // 답변 카드 좌우 스와이프 — 이전/다음 지시 답변
+  bindCompareSwipe();
 
   initBackToTop();
 

@@ -7382,3 +7382,294 @@ html {
     font-size: 10.5px;
   }
 }
+
+/* ==========================================================================
+   2026-12-17l · 📜 지시 기록 바로가기 · 답변 카드 좌우 스와이프(‹ 이전/다음 ›)
+   · 지시 기록 10개씩 페이지
+   ========================================================================== */
+
+/* --- 📜 상단 바 지시 기록 버튼 (🔄 새로고침과 같은 유리 알약) --------------- */
+.topbar-glass .btn-history {
+  flex: none;
+  gap: 5px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f6efdc;
+  background: rgba(10, 16, 28, 0.5);
+  border: 1px solid rgba(232, 212, 158, 0.28);
+  white-space: nowrap;
+}
+.topbar-glass .btn-history:hover {
+  color: #fffaf0;
+  background: rgba(232, 212, 158, 0.16);
+  border-color: rgba(232, 212, 158, 0.62);
+}
+.topbar-glass .btn-history:active {
+  transform: translateY(1px);
+}
+.topbar-glass .btn-history .history-icon {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+}
+.topbar-glass .btn-history .history-label-short {
+  display: none;
+}
+
+/* --- 지시 기록으로 이동했을 때의 강조 ------------------------------------ */
+#historySection {
+  scroll-margin-top: 96px;
+}
+#historySection.is-jump-flash {
+  animation: historyJumpFlash 1.6s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@keyframes historyJumpFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(253, 230, 138, 0.9);
+    border-color: rgba(253, 230, 138, 0.95);
+  }
+  45% {
+    box-shadow: 0 0 0 6px rgba(253, 230, 138, 0.26), 0 26px 60px -34px rgba(253, 230, 138, 0.8);
+    border-color: rgba(253, 230, 138, 0.95);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(253, 230, 138, 0);
+    border-color: rgba(253, 230, 138, 0.28);
+  }
+}
+
+/* --- 답변 비교 보드 ‹ 이전 / 다음 › -------------------------------------- */
+.instruction-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.instruction-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(232, 212, 158, 0.3);
+}
+.instruction-nav-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f6efdc;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.instruction-nav-btn:hover:not(:disabled) {
+  background: rgba(232, 212, 158, 0.18);
+  color: #fffaf0;
+}
+.instruction-nav-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+.instruction-nav-pos {
+  min-width: 42px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- 카드 위 좌우 스와이프 · 전환 슬라이드 ------------------------------- */
+.compare-grid {
+  /* 가로 팬을 막아 페이지 가로 스크롤이 생기지 않게 한다 (세로 스크롤은 그대로) */
+  touch-action: pan-y;
+}
+.compare-slot.is-nav-swap {
+  animation: compareNavSwap 0.52s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@keyframes compareNavSwap {
+  0% {
+    opacity: 0.3;
+    transform: translateX(26px) scale(0.995);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- 지시 기록 페이지 ----------------------------------------------------- */
+.history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+.history-pager[hidden] {
+  display: none;
+}
+.history-pager-summary {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b6c9c5;
+  white-space: nowrap;
+}
+.history-pager-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.history-page-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(253, 230, 138, 0.3);
+  background: #132229;
+  color: #e8f2ee;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.history-page-btn:hover:not(:disabled):not(.is-current) {
+  background: #182b33;
+  border-color: rgba(253, 230, 138, 0.55);
+}
+.history-page-btn.is-nav {
+  min-width: 0;
+}
+.history-page-btn.is-current {
+  background: #fde68a;
+  border-color: #fde68a;
+  color: #1a1206;
+}
+.history-page-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+.history-page-gap {
+  padding: 0 2px;
+  font-size: 12px;
+  color: #7c8f96;
+}
+
+@media (max-width: 430px) {
+  /* 한 줄 유지: 새로고침은 아이콘만, 📜 기록은 짧은 라벨 */
+  .topbar-glass .topbar-actions {
+    gap: 3px;
+  }
+  .topbar-glass .mode-badge {
+    padding: 5px 6px;
+    max-width: 100px;
+  }
+  .topbar-glass .mode-badge #modeLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-glass .chip {
+    padding: 5px 6px;
+  }
+  .topbar-glass .chip-room .chip-value {
+    max-width: 72px;
+  }
+  .topbar-glass #openProfileBtn {
+    padding: 5px 6px;
+  }
+  .topbar-glass .btn-refresh {
+    padding: 5px 6px;
+    gap: 0;
+  }
+  .topbar-glass .btn-refresh .refresh-label {
+    display: none;
+  }
+  .topbar-glass .btn-history {
+    padding: 5px 6px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .topbar-glass .btn-history .history-icon {
+    font-size: 10.5px;
+  }
+  .topbar-glass .btn-history .history-label-full {
+    display: none;
+  }
+  .topbar-glass .btn-history .history-label-short {
+    display: inline;
+  }
+  .topbar-glass .scene-toggle {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* ‹ 이전 / 2/9 / 다음 › — 지시 카드 위에서 한 줄로 */
+  .instruction-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+    margin-left: 0;
+  }
+  .instruction-nav-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .instruction-nav-pos {
+    min-width: 38px;
+  }
+
+  .history-pager {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .history-pager-nav {
+    justify-content: center;
+  }
+  .history-pager-summary {
+    text-align: center;
+  }
+}
+
+/* 380px 이하: 📜·🔄 모두 아이콘만 (툴팁·스크린리더용 이름은 그대로) */
+@media (max-width: 380px) {
+  .topbar-glass .btn-history {
+    padding: 6px 8px;
+  }
+  .topbar-glass .btn-history .history-label-full,
+  .topbar-glass .btn-history .history-label-short {
+    display: none;
+  }
+  .topbar-glass .btn-refresh {
+    padding: 6px 8px;
+  }
+  .topbar-glass .btn-refresh .refresh-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #historySection.is-jump-flash,
+  .compare-slot.is-nav-swap {
+    animation: none;
+    outline: 2px solid rgba(244, 214, 138, 0.9);
+    outline-offset: 3px;
+  }
+}
