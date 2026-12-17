@@ -1773,7 +1773,9 @@ code {
   min-height: 88px;
   max-height: 300px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* 2026-12-17j · 카드 끝에서 페이지로 스크롤이 이어진다(contain 은 체인을 막는다) */
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(200, 162, 83, 0.5) transparent;
 }
@@ -5431,7 +5433,9 @@ textarea.command-input:focus {
   min-height: 56px;
   max-height: 380px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* 2026-12-17j · 카드 끝에서 페이지로 스크롤이 이어진다(contain 은 체인을 막는다) */
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }

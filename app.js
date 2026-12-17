@@ -4706,6 +4706,151 @@ function initBackToTop() {
   update();
 }
 
+/* ==========================================================================
+   2026-12-17j · 답변 카드 ↔ 페이지 스크롤 연결 (scroll chaining)
+   · 답변 카드(.slot-answer) 안에서 끝까지 내리면 이어서 페이지가 내려가고,
+     맨 위에서 더 올리면 이어서 페이지가 올라간다.
+   · 기본은 CSS(overscroll-behavior-y: auto)로 브라우저가 이어서 스크롤한다.
+   · 체인이 끊기는 브라우저(일부 안드로이드 웹뷰)에서만, 페이지가 실제로
+     움직이지 않았을 때 카드 밖으로 밀린 이동량을 페이지로 넘긴다.
+     브라우저가 이미 이어서 스크롤했다면 손대지 않으므로 두 번 스크롤되지 않는다.
+   ========================================================================== */
+function initScrollChainHandoff() {
+  const CARD_SELECTOR = '.slot-answer';
+  const EDGE = 1.5; /* 카드 경계 판정 여유(px) */
+  const DELAY = 70; /* 브라우저 체인을 기다려 보는 시간(ms) */
+  const MIN_PENDING = 6; /* 이만큼 밀렸는데도 페이지가 그대로일 때만 대신 움직인다 */
+
+  const offsetY = () =>
+    window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+  const scrollable = (el) => !!el && el.scrollHeight - el.clientHeight > 4;
+
+  /* 이 방향으로 더 스크롤할 수 없는 상태인가 */
+  function atEdge(el, dy) {
+    if (!scrollable(el)) return false;
+    if (dy > 0) return el.scrollTop + el.clientHeight >= el.scrollHeight - EDGE;
+    if (dy < 0) return el.scrollTop <= EDGE;
+    return false;
+  }
+
+  function movePage(delta) {
+    if (!delta) return;
+    const doc = document.scrollingElement || document.documentElement;
+    const max = Math.max(0, doc.scrollHeight - window.innerHeight);
+    const from = offsetY();
+    const to = Math.min(max, Math.max(0, from + delta));
+    if (Math.abs(to - from) < 0.5) return;
+    try {
+      /* html { scroll-behavior: smooth } 때문에 끌어오는 동안에는 즉시 이동 */
+      window.scrollTo({ top: to, left: window.scrollX || 0, behavior: 'instant' });
+    } catch (error) {
+      window.scrollTo(0, to);
+    }
+  }
+
+  /* ---- 터치: 카드 끝에서 카드 밖으로 밀린 양만 페이지로 넘긴다 ---- */
+  let touchCard = null;
+  let touchY = 0;
+  let pending = 0;
+  let baselineY = 0;
+  let timer = 0;
+
+  function flushTouch() {
+    timer = 0;
+    if (!pending) return;
+    const delta = pending;
+    pending = 0;
+    const moved = offsetY() - baselineY;
+    baselineY = offsetY();
+    /* 브라우저가 같은 방향으로 이미 이어서 스크롤했다면 그대로 둔다 */
+    if (Math.abs(moved) >= Math.abs(delta) - 2) return;
+    if (Math.abs(delta) < MIN_PENDING) return;
+    movePage(delta - moved);
+  }
+
+  function resetTouch() {
+    touchCard = null;
+    pending = 0;
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+  }
+
+  document.addEventListener(
+    'touchstart',
+    (event) => {
+      if (event.touches.length !== 1) {
+        resetTouch();
+        return;
+      }
+      const card = event.target instanceof Element ? event.target.closest(CARD_SELECTOR) : null;
+      if (!card || !scrollable(card)) {
+        resetTouch();
+        return;
+      }
+      touchCard = card;
+      touchY = event.touches[0].clientY;
+      pending = 0;
+      baselineY = offsetY();
+    },
+    { passive: true },
+  );
+
+  document.addEventListener(
+    'touchmove',
+    (event) => {
+      if (!touchCard || !touchCard.isConnected || event.touches.length !== 1) return;
+      const y = event.touches[0].clientY;
+      const dy = touchY - y; /* 위로 끌면 +, 아래로 끌면 - */
+      touchY = y;
+      if (!dy || !atEdge(touchCard, dy)) {
+        pending = 0;
+        return;
+      }
+      if (!pending) baselineY = offsetY();
+      pending += dy;
+      if (!timer) timer = window.setTimeout(flushTouch, DELAY);
+    },
+    { passive: true },
+  );
+
+  document.addEventListener('touchend', resetTouch, { passive: true });
+  document.addEventListener('touchcancel', resetTouch, { passive: true });
+
+  /* ---- 휠(데스크톱): 브라우저가 이어서 스크롤하지 못했을 때만 대신 움직인다 ---- */
+  let wheelPending = 0;
+  let wheelY = 0;
+  let wheelTimer = 0;
+
+  function flushWheel() {
+    wheelTimer = 0;
+    if (!wheelPending) return;
+    const delta = wheelPending;
+    wheelPending = 0;
+    const moved = offsetY() - wheelY;
+    if (Math.abs(moved) >= Math.abs(delta) - 1) return;
+    movePage(delta - moved);
+  }
+
+  document.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.deltaY || event.ctrlKey) return; /* 핀치 확대는 건드리지 않는다 */
+      const card = event.target instanceof Element ? event.target.closest(CARD_SELECTOR) : null;
+      if (!card || !scrollable(card)) return;
+      let dy = event.deltaY;
+      if (event.deltaMode === 1) dy *= 16;
+      else if (event.deltaMode === 2) dy *= window.innerHeight;
+      if (!atEdge(card, dy)) return;
+      if (!wheelPending) wheelY = offsetY();
+      wheelPending += dy;
+      if (!wheelTimer) wheelTimer = window.setTimeout(flushWheel, 90);
+    },
+    { passive: true },
+  );
+}
+
 function bindEvents() {
   const on = (selector, eventName, handler) => {
     const node = $(selector);
@@ -4781,6 +4926,7 @@ function bindEvents() {
   });
 
   initBackToTop();
+  initScrollChainHandoff();
 
   on('#profileForm', 'submit', handleProfileSubmit);
   on('#memberForm', 'submit', handleMemberSubmit);
