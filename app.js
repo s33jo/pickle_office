@@ -2361,6 +2361,7 @@ function stepInstruction(direction, memberId) {
             slot.scrollIntoView();
           }
           slot.classList.remove('is-nav-swap');
+          slot.style.setProperty('--nav-from', direction > 0 ? '26px' : '-26px');
           void slot.offsetWidth;
           slot.classList.add('is-nav-swap');
           window.setTimeout(() => slot.classList.remove('is-nav-swap'), 620);
@@ -2426,8 +2427,8 @@ function bindCompareSwipe() {
       const dy = touch.clientY - start.y;
       if (Math.abs(dx) < SWIPE_MIN_DX) return;
       if (Math.abs(dx) <= Math.abs(dy) * SWIPE_RATIO) return; // 세로 스크롤이면 무시
-      // 왼쪽으로 밀면 다음(최신), 오른쪽으로 밀면 이전(더 오래된) 지시
-      stepInstruction(dx < 0 ? -1 : 1, start.memberId);
+      // 왼쪽으로 밀면 목록의 다음(= 더 오래된), 오른쪽으로 밀면 이전(= 더 최신) 지시
+      stepInstruction(dx < 0 ? 1 : -1, start.memberId);
     },
     { passive: true },
   );
@@ -3531,7 +3532,7 @@ function renderCompare() {
               {
                 type: 'button',
                 class: 'btn btn-ghost btn-xs instruction-nav-btn',
-                disabled: navIndex <= 0,
+                disabled: navIndex >= navTotal - 1,
                 title: '이전(더 오래된) 지시 답변',
                 'aria-label': '이전(더 오래된) 지시 답변 보기',
                 on: { click: () => stepInstruction(1, currentCompareMemberId()) },
@@ -3548,7 +3549,7 @@ function renderCompare() {
               {
                 type: 'button',
                 class: 'btn btn-ghost btn-xs instruction-nav-btn',
-                disabled: navIndex >= navTotal - 1,
+                disabled: navIndex <= 0,
                 title: '다음(더 최신) 지시 답변',
                 'aria-label': '다음(더 최신) 지시 답변 보기',
                 on: { click: () => stepInstruction(-1, currentCompareMemberId()) },

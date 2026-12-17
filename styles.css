@@ -7499,7 +7499,7 @@ html {
 @keyframes compareNavSwap {
   0% {
     opacity: 0.3;
-    transform: translateX(26px) scale(0.995);
+    transform: translateX(var(--nav-from, 26px)) scale(0.995);
   }
   60% {
     opacity: 1;
