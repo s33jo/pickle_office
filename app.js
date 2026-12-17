@@ -2355,8 +2355,10 @@ function stepInstruction(direction, memberId) {
       window.requestAnimationFrame(() => {
         const slot = compareSlotFor(focusMemberId);
         if (slot) {
+          // 카드가 화면보다 크면 제목부터 보이도록 위쪽에 맞춘다
+          const block = slot.getBoundingClientRect().height > window.innerHeight * 0.82 ? 'start' : 'center';
           try {
-            slot.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            slot.scrollIntoView({ behavior: 'smooth', block });
           } catch (error) {
             slot.scrollIntoView();
           }

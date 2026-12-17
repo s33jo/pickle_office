@@ -25,11 +25,13 @@
     const readout = document.getElementById('readout');
     const params = new URLSearchParams(location.search);
     const width = Number(params.get('w') || 390);
+    const height = Number(params.get('h') || 844);
     const room = params.get('room') || 'widnow0161';
     /* 검증 페이지는 항상 최신 배포를 봐야 하므로 캐시 무효화 값을 붙인다 */
     phone.src = './?room=' + encodeURIComponent(room) + '&cb=' + Date.now();
     phone.style.width = width + 'px';
-    document.title = '모바일 검증 · ' + width + '×844';
+    phone.style.height = height + 'px';
+    document.title = (width > 720 ? '데스크톱 검증 · ' : '모바일 검증 · ') + width + '×' + height;
 
     /* 가로 스크롤 컨테이너 안의 자식은 넘침으로 세지 않는다 */
     function insideScroller(el, doc) {
@@ -55,7 +57,7 @@
         });
         const errs = phone.contentWindow.__pickleErrors || [];
         readout.innerHTML = [
-          '뷰포트 <b>' + width + '×844</b>',
+          '뷰포트 <b>' + width + '×' + height + '</b>',
           'innerWidth <b>' + phone.contentWindow.innerWidth + '</b>',
           'clientWidth <code>' + de.clientWidth + '</code>',
           'scrollWidth <code>' + de.scrollWidth + '</code>',
@@ -149,7 +151,14 @@
       const afterDiag = pos();
       lines.push('4) 세로 스크롤 섞인 대각선: <b>' + afterBtn + ' → ' + afterDiag + '</b> (' + (afterDiag === afterBtn ? 'OK' : '넘어감') + ')');
 
-      /* 5) 같은 AI 카드가 화면에 남아 있는지 */
+      /* 5) 같은 AI 카드가 화면에 남아 있는지 (부드러운 스크롤이 끝난 뒤 확인) */
+      setTimeout(checkKeep, 900);
+      log.innerHTML = lines.join('<br>');
+    }
+
+    function checkKeep() {
+      const doc = phone.contentDocument;
+      const lines = [document.getElementById('swipeLog').innerHTML];
       const keep = doc.querySelector('.compare-slot[data-member-id][aria-current="true"]') || doc.querySelector('.compare-slot.is-highlighted');
       if (keep) {
         const kr = keep.getBoundingClientRect();
@@ -159,7 +168,7 @@
         lines.push('5) 같은 AI 카드 유지: 강조 카드 없음');
       }
 
-      log.innerHTML = lines.join('<br>');
+      document.getElementById('swipeLog').innerHTML = lines.join('<br>');
     }
 
     if (new URLSearchParams(location.search).get('swipe') === '1') {
