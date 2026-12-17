@@ -1,5 +1,5 @@
 /* ==========================================================================
-   합동 비서실 · Pickle Joint Office — app.js
+   미전실(미래전략기획실) · Future Strategy Office — app.js
    - 순수 ES Module (빌드 도구 없음)
    - "피클 · 제미나이 · 지피티 · 클로드 · 퍼플렉시티 · 뮤즈(+커스텀)"에게
      한 번에 지시하고, 8개 AI 슬롯의 상태·답변을 실시간으로 비교
@@ -40,7 +40,7 @@ const LS = {
 };
 
 /* --------------------------------------------------------------------------
-   기본 실시간 DB (합동 비서실 공용 Firebase Realtime Database)
+   기본 실시간 DB (미전실 공용 Firebase Realtime Database)
    - 사용자가 DB 설정을 따로 넣지 않아도 페이지를 열자마자 실시간 모드로 연결된다.
    - DB 설정 모달에서 다른 주소를 저장하거나 '로컬 데모로 되돌리기'를 고르면
      그 선택이 우선한다. (LOCAL_ONLY 플래그가 있으면 기본 DB도 쓰지 않는다)
@@ -1498,7 +1498,7 @@ function responseStats(instruction) {
 
 function buildMemberPrompt(instruction, member) {
   return [
-    '[합동 비서실 지시]',
+    '[미전실 지시]',
     instruction.text,
     '',
     `[담당 AI] ${member.name}${member.emoji ? ` ${member.emoji}` : ''} — ${member.role}`,
@@ -4512,7 +4512,7 @@ async function loadSampleData() {
   const sampleInstruction = {
     text: '이번 주 팀 회의를 위한 1페이지 브리핑 초안을 만들어 줘. 핵심 이슈 3가지와 다음 주 할 일을 포함해.',
     targets,
-    createdBy: state.profile ? state.profile.name : '합동 비서실',
+    createdBy: state.profile ? state.profile.name : '미전실',
     createdById: state.clientId,
     createdAt: now - 8 * minute,
   };
@@ -4573,8 +4573,8 @@ async function loadSampleData() {
     }
     await state.backend.addNote({
       kind: 'notice',
-      text: '합동 비서실 사용법: 통합 지시창에 지시를 쓰고 대상 AI를 고른 뒤 ‘한 번에 지시하기’를 누르면 선택한 AI 슬롯에 동시에 배정돼요.',
-      author: '합동 비서실',
+      text: '미전실 사용법: 통합 지시창에 지시를 쓰고 대상 AI를 고른 뒤 ‘한 번에 지시하기’를 누르면 선택한 AI 슬롯에 동시에 배정돼요.',
+      author: '미전실',
       authorId: 'sample',
       authorOwner: '',
       createdAt: now - 12 * minute,
@@ -4582,7 +4582,7 @@ async function loadSampleData() {
     await state.backend.addNote({
       kind: 'brief',
       text: '각 AI 창에는 ‘지시문 복사’ 버튼으로 만든 지시문을 붙여넣고, 돌아온 답변을 ‘답변 작성’에 붙여넣으면 비교 화면에 나란히 모여요.',
-      author: '합동 비서실',
+      author: '미전실',
       authorId: 'sample',
       authorOwner: '',
       createdAt: now - 10 * minute,
@@ -4764,7 +4764,7 @@ function openDbDialog() {
 
   if (config && config.databaseURL) {
     summary.replaceChildren(
-      h('strong', {}, state.firebaseIsDefault ? '현재 상태: Firebase 실시간 모드 (합동 비서실 기본 DB)' : '현재 상태: Firebase 실시간 모드'),
+      h('strong', {}, state.firebaseIsDefault ? '현재 상태: Firebase 실시간 모드 (미전실 기본 DB)' : '현재 상태: Firebase 실시간 모드'),
       h('br'),
       '연결 주소: ',
       h('span', { class: 'db-url' }, config.databaseURL),
@@ -5365,7 +5365,7 @@ async function init() {
 
   const roomLabel = $('#roomCodeLabel');
   if (roomLabel) roomLabel.textContent = state.room;
-  document.title = `합동 비서실 (${state.room}) · Private Salon`;
+  document.title = `미전실 (${state.room}) · 미래전략기획실`;
 
   bindEvents();
   setMode(state.firebaseConfig ? 'firebase-connecting' : 'demo');

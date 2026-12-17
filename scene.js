@@ -1,5 +1,5 @@
 /* ==========================================================================
-   합동 비서실 · 3D 숲속 딱정벌레 정원 (scene.js)
+   미전실(미래전략기획실) · 3D 숲속 딱정벌레 정원 (scene.js)
    - Three.js r160 (ES Module + importmap, 빌드 도구 없음)
    - 숲속뷰에 어울리는 이끼 낀 그루터기 위, AI마다 다른 장수풍뎅이·사슴벌레가 앉아 있다
      (피클=헤라클레스 장수풍뎅이 · 제미나이=메탈리퍼 가위사슴벌레 · 그록=코카서스 장수풍뎅이 ·
@@ -104,6 +104,26 @@ let roster = [];
 let tableGroup = null;
 let tableHolo = null;
 let tween = null;
+
+/* --------------------------------------------------------------------------
+   성능(배터리 · GPU) 상태
+   - 화면 밖/탭 숨김: rAF 자체를 멈춤 → GPU 0%
+   - 유휴: ~18fps, 카메라 이동·손 조작: 60fps, AI 작업 중: 30fps
+   -------------------------------------------------------------------------- */
+const MOBILE_MAX_WIDTH = 768; // 이 폭 이하면 모바일 레이아웃(픽셀비·별·안개를 줄인다)
+const IDLE_FRAME_MS = 54; // 유휴 ≈ 18.5fps
+const WORKING_FRAME_MS = 33; // 작업 중 ≈ 30fps
+const INTERACT_HOLD_MS = 1500; // 손을 뗀 뒤 이 시간은 60fps 유지(관성 회전이 부드럽게 마무리되도록)
+const STAGE_VISIBLE_RATIO = 0.05; // 이 비율보다 덜 보이면 화면 밖으로 본다
+let rafId = 0;
+let loopPaused = true;
+let lastRenderAt = 0;
+let lastInteractionAt = -1e6;
+let renderCount = 0;
+let skippedFrames = 0;
+let frameMode = 'idle';
+let shadowDirty = true;
+let coarsePointerQuery = null;
 
 const posts = new Map(); // memberId -> beetle post entry (stump · beetle · label)
 const hitMeshes = [];
@@ -497,6 +517,7 @@ function setTimeMode(mode, options) {
   const resolved = resolveTimeMode(nextMode, now.minutes);
   timePalette.resolved = resolved;
   setTimePaletteTarget(resolved, { instant: opts.instant === true });
+  shadowDirty = true; // 조명이 바뀌면 그림자도 다시 계산해야 한다(켜져 있을 때만)
   updateTimeModePills();
   if (opts.persist !== false) {
     try {
@@ -551,6 +572,7 @@ function applyBackdrop(mode, options) {
   updateBackdropPills();
   /* 안개 색·거리가 배경에 따라 달라지므로 같은 시간대 팔레트를 다시 맞춘다 */
   if (timePalette.resolved) setTimePaletteTarget(timePalette.resolved, { instant: opts.instant === true });
+  shadowDirty = true;
   if (opts.persist !== false) {
     try {
       window.localStorage.setItem(BACKDROP_KEY, next);
@@ -887,7 +909,8 @@ function buildSky() {
 }
 
 function buildStars() {
-  const count = 760;
+  // 모바일은 별 개수를 줄여 채우기(fill-rate) 부담을 덜고, 딱정벌레·이끼 그루터기는 그대로 선명하게 둔다
+  const count = isMobileViewport() ? 420 : 760;
   const rnd = mulberry32(24680);
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i += 1) {
@@ -2701,6 +2724,7 @@ function updatePostStatus(post, status) {
 
 /* 앞줄(자동 AI 4명)은 카메라 가까이 부채꼴로, 뒷줄(수동 AI)은 그 뒤로 물린다 */
 function layoutPosts() {
+  shadowDirty = true; // 멤버 배치가 바뀌면 (그림자를 켠 경우) 그림자 맵을 한 번만 갱신
   const layout = isCompact ? POST_SLOTS_COMPACT : POST_SLOTS_WIDE;
   const scale = isCompact ? 0.8 : 1;
   let customIndex = 0;
@@ -2911,6 +2935,7 @@ function applyPoseInstant(pose) {
 
 function flyToPose(pose, instant) {
   if (!pose) return;
+  markInteraction(); // 카메라 이동 중에는 60fps
   if (instant || prefersReducedMotion()) {
     applyPoseInstant(pose);
     return;
@@ -3147,6 +3172,92 @@ function updateLabels() {
 }
 
 /* --------------------------------------------------------------------------
+   성능 제어 — 모바일 판별 · 픽셀비 · 프레임 예산 · 루프 일시정지
+   -------------------------------------------------------------------------- */
+function isMobileViewport() {
+  const w = window.innerWidth || document.documentElement.clientWidth || 0;
+  if (w > 0 && w <= MOBILE_MAX_WIDTH) return true;
+  // 좁은 창 + 터치 기기(태블릿 세로)도 모바일로 본다
+  const coarse = coarsePointerQuery ? coarsePointerQuery.matches : false;
+  return coarse && w > 0 && w <= 1024;
+}
+
+/* 모바일은 1.5배까지만 (기존 2~3배 → 픽셀 수 45~65% 감소), 데스크톱은 기존대로 2배 */
+function pixelRatioCap() {
+  return isMobileViewport() ? 1.5 : 2;
+}
+
+function applyPixelRatio() {
+  if (!renderer) return;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap()));
+}
+
+function markInteraction() {
+  lastInteractionAt = performance.now();
+}
+
+function hasWorkingPost() {
+  for (const post of posts.values()) {
+    if (post.status === 'working') return true;
+  }
+  return false;
+}
+
+/* 지금 프레임을 어느 속도로 그릴지: 카메라 이동·손 조작 → 60fps, AI 작업 중 → 30fps, 그 외 → 18fps */
+function resolveFrameMode(now) {
+  if (tween) return 'interactive';
+  if (now - lastInteractionAt < INTERACT_HOLD_MS) return 'interactive';
+  if (hasWorkingPost()) return 'working';
+  return 'idle';
+}
+
+function frameIntervalFor(mode) {
+  if (mode === 'interactive') return 0; // 매 프레임(≈60fps)
+  if (mode === 'working') return WORKING_FRAME_MS;
+  return IDLE_FRAME_MS;
+}
+
+function publishPerf() {
+  const snapshot = window.__pickleOfficePerf || (window.__pickleOfficePerf = {});
+  const interval = loopPaused ? 0 : frameIntervalFor(frameMode);
+  snapshot.paused = loopPaused;
+  snapshot.mode = loopPaused ? 'paused' : frameMode;
+  snapshot.renderCount = renderCount;
+  snapshot.skippedFrames = skippedFrames;
+  snapshot.targetFps = interval ? Math.round(1000 / interval) : loopPaused ? 0 : 60;
+  snapshot.pixelRatio = renderer ? renderer.getPixelRatio() : null;
+  snapshot.mobile = isMobileViewport();
+  snapshot.stageVisible = heroVisible;
+  snapshot.hidden = document.hidden === true;
+  snapshot.shadowAutoUpdate = renderer && renderer.shadowMap ? renderer.shadowMap.autoUpdate : null;
+  return snapshot;
+}
+
+function startLoop() {
+  loopPaused = false;
+  if (rafId) return;
+  lastFrame = performance.now();
+  lastRenderAt = 0;
+  rafId = window.requestAnimationFrame(frame);
+  publishPerf();
+}
+
+function stopLoop() {
+  loopPaused = true;
+  if (rafId) {
+    window.cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  publishPerf();
+}
+
+/* 화면 밖으로 스크롤됐거나 탭이 숨겨졌으면 rAF 를 끊어 GPU·CPU 를 0으로 만든다 */
+function syncLoopState() {
+  if (document.hidden === true || !heroVisible) stopLoop();
+  else startLoop();
+}
+
+/* --------------------------------------------------------------------------
    포인터 · 리사이즈 · 이벤트
    -------------------------------------------------------------------------- */
 let pointerDownInfo = null;
@@ -3170,6 +3281,7 @@ function bindCanvasEvents() {
   canvas.addEventListener(
     'pointerdown',
     (event) => {
+      markInteraction();
       if (tween) {
         tween = null;
         controls.enabled = true;
@@ -3184,6 +3296,7 @@ function bindCanvasEvents() {
   canvas.addEventListener(
     'wheel',
     () => {
+      markInteraction();
       if (tween) {
         tween = null;
         controls.enabled = true;
@@ -3193,17 +3306,29 @@ function bindCanvasEvents() {
     { capture: true, passive: true },
   );
 
-  canvas.addEventListener('pointermove', (event) => {
-    if (pointerDownInfo) return;
-    const now = performance.now();
-    if (now - lastHoverCheck < 70) return;
-    lastHoverCheck = now;
-    const id = pickPostFromEvent(event);
-    const next = id ? 'pointer' : 'grab';
-    if (canvas.style.cursor !== next) canvas.style.cursor = next;
-  });
+  canvas.addEventListener(
+    'pointermove',
+    (event) => {
+      if (pointerDownInfo) {
+        markInteraction(); // 드래그(회전) 중은 60fps
+        return;
+      }
+      const now = performance.now();
+      if (now - lastHoverCheck < 70) return;
+      lastHoverCheck = now;
+      const id = pickPostFromEvent(event);
+      const next = id ? 'pointer' : 'grab';
+      if (canvas.style.cursor !== next) canvas.style.cursor = next;
+    },
+    { passive: true },
+  );
+
+  // 모바일 멀짓·스와이프 감지(OrbitControls 와 병행)
+  canvas.addEventListener('touchstart', markInteraction, { passive: true });
+  canvas.addEventListener('touchmove', markInteraction, { passive: true });
 
   const endPointer = (event) => {
+    markInteraction();
     canvas.style.cursor = 'grab';
     if (!pointerDownInfo) return;
     const info = pointerDownInfo;
@@ -3257,7 +3382,7 @@ function onResize() {
   const h = Math.max(1, stage.clientHeight);
   viewportW = w;
   viewportH = h;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  applyPixelRatio();
   renderer.setSize(w, h, false);
   if (camera) {
     camera.aspect = w / h;
@@ -3265,8 +3390,11 @@ function onResize() {
   }
   if (reflector) {
     try {
-      const pr = Math.min(window.devicePixelRatio || 1, 1.5);
-      reflector.getRenderTarget().setSize(Math.max(256, Math.round(w * pr * 0.75)), Math.max(256, Math.round(h * pr * 0.75)));
+      const pr = Math.min(window.devicePixelRatio || 1, pixelRatioCap());
+      const quality = isMobileViewport() ? 0.6 : 0.75;
+      reflector
+        .getRenderTarget()
+        .setSize(Math.max(256, Math.round(w * pr * quality)), Math.max(256, Math.round(h * pr * quality)));
     } catch (err) {
       /* ignore */
     }
@@ -3280,6 +3408,7 @@ function onResize() {
     const pose = getPose(currentView);
     applyPoseInstant(pose);
   }
+  shadowDirty = true;
 }
 
 /* 상단바는 히어로 위에 겹쳐 있으므로, 그 높이만큼 3D 안내·시간 pill을 아래로 내린다 */
@@ -3310,12 +3439,21 @@ function bindWindowEvents() {
   if ('IntersectionObserver' in window && stage) {
     const io = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) heroVisible = entry.isIntersecting;
+        for (const entry of entries) {
+          if (entry.target !== stage) continue;
+          heroVisible = entry.isIntersecting && entry.intersectionRatio >= STAGE_VISIBLE_RATIO;
+        }
+        // 3D 무대가 화면 밖으로 나가면 렌더 루프를 아예 멈춘다(GPU 0%)
+        syncLoopState();
       },
-      { threshold: 0.02 },
+      { threshold: [0, STAGE_VISIBLE_RATIO, 0.15, 0.5] },
     );
     io.observe(stage);
   }
+
+  document.addEventListener('visibilitychange', syncLoopState);
+  window.addEventListener('pageshow', syncLoopState);
+  window.addEventListener('pagehide', stopLoop);
 
   window.addEventListener(EVENT_STATE, (event) => {
     const detail = event && event.detail ? event.detail : null;
@@ -3327,15 +3465,26 @@ function bindWindowEvents() {
    메인 루프 · 부팅
    -------------------------------------------------------------------------- */
 function frame(now) {
-  window.requestAnimationFrame(frame);
-  if (!renderer || !scene || !camera) return;
-  if (!heroVisible || document.hidden) {
-    lastFrame = now;
+  if (loopPaused) {
+    rafId = 0;
     return;
   }
+  rafId = window.requestAnimationFrame(frame);
+  if (!renderer || !scene || !camera) return;
+
+  // 프레임 예산: 유휴 18fps · 작업 중 30fps · 조작/카메라 이동 중 60fps
+  const mode = resolveFrameMode(now);
+  const interval = frameIntervalFor(mode);
+  if (interval > 0 && now - lastRenderAt < interval - 1) {
+    skippedFrames += 1;
+    return;
+  }
+  frameMode = mode;
+  lastRenderAt = now;
+
   const rawDt = (now - lastFrame) / 1000;
   lastFrame = now;
-  const dt = clamp(rawDt, 0.001, 0.05);
+  const dt = clamp(rawDt, 0.001, 0.07);
   time += dt;
   if (time - timePalette.lastCheck >= 15) {
     timePalette.lastCheck = time;
@@ -3346,13 +3495,21 @@ function frame(now) {
 
   updateCameraFrame(now);
   updateSceneAnimations(dt, time);
+  if (shadowDirty) {
+    // 그림자 맵이 켜져 있을 때만, 씬 구성이 바뀐 직후 한 번만 다시 그린다
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+    shadowDirty = false;
+  }
   renderer.render(scene, camera);
+  renderCount += 1;
   updateLabels();
+  publishPerf();
 }
 
 function boot() {
   if (!stage || !canvas || !labelsRoot || !cameraBar) return;
   reduceMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  coarsePointerQuery = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
 
   const initW = Math.max(1, stage.clientWidth || window.innerWidth || 1);
   const initH = Math.max(1, stage.clientHeight || 620);
@@ -3374,11 +3531,16 @@ function boot() {
     return;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  applyPixelRatio();
   renderer.setSize(initW, initH, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
+  /* 실시간 그림자 맵은 쓰지 않는다(접지 그림자·발광은 스프라이트).
+     나중에 그림자를 켜더라도 매 프레임 재래스터화하지 않도록 자동 갱신은 꺼 두고,
+     씬 구성·멤버·조명이 바뀌면 shadowDirty 로 한 번만 갱신한다. */
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.enabled = false;
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 520);
@@ -3460,6 +3622,18 @@ function boot() {
     refresh() {
       onResize();
     },
+    getPerf() {
+      return publishPerf();
+    },
+    setPaused(paused) {
+      // 진단용: 일시정지/재개를 강제로 확인할 때만 쓴다
+      if (paused) stopLoop();
+      else {
+        heroVisible = true;
+        syncLoopState();
+      }
+      return publishPerf();
+    },
     debug() {
       return {
         isCompact,
@@ -3476,7 +3650,8 @@ function boot() {
 
   clockStart = performance.now();
   lastFrame = clockStart;
-  window.requestAnimationFrame(frame);
+  // 탭이 숨겨져 있거나 무대가 화면 밖이면 바로 멈춤(startLoop 가 rAF 시작)
+  syncLoopState();
 
   try {
     window.dispatchEvent(new CustomEvent(EVENT_READY));

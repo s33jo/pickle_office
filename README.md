@@ -1,4 +1,4 @@
-# 🥒 합동 비서실 · Pickle Joint Office
+# 🥒 미전실 · 미래전략기획실 (Future Strategy Office)
 
 **피클 · 제미나이 · 그록 · 오픈라우터**(자동 답변) · **지피티 · 클로드 · 퍼플렉시티 · 뮤즈**(수동 복사·붙여넣기)(+직접 추가하는 커스텀 AI)에게 **한 번에 지시**하고, 각 AI가 남긴 답변을 **나란히 비교**하는 실시간 합동 사무실이에요.
 
@@ -8,7 +8,7 @@
 
 - 배포 주소: <https://s33jo.github.io/pickle_office/>
 - 저장소: <https://github.com/s33jo/pickle_office>
-- 페이지를 열면 **합동 비서실 기본 실시간 DB**(`https://pickle-office-85755-default-rtdb.firebaseio.com`)에 자동으로 연결돼요. 따로 설정할 것이 없어요.
+- 페이지를 열면 **미전실 기본 실시간 DB**(`https://pickle-office-85755-default-rtdb.firebaseio.com`)에 자동으로 연결돼요. 따로 설정할 것이 없어요.
 - 다른 DB를 쓰고 싶거나 이 브라우저만의 데모로 쓰고 싶으면 **⚙️ DB 설정**에서 주소를 바꾸거나 **로컬 데모로 되돌리기**를 눌러요. (그 선택이 기본 DB보다 우선해요.)
 
 ---
@@ -153,7 +153,7 @@ python3 -m http.server 8080
 cd pickle-office
 git init
 git add .
-git commit -m "feat: 합동 비서실(Pickle Joint Office) 웹페이지"
+git commit -m "feat: 미전실(미래전략기획실) 웹페이지"
 git branch -M main
 git remote add origin https://github.com/s33jo/pickle_office.git
 git push -u origin main
@@ -173,7 +173,7 @@ gh api --method POST repos/s33jo/pickle_office/pages \
 
 ## 3. Firebase Realtime Database (기본 연결 · 직접 만들기)
 
-**이 페이지는 이미 합동 비서실 기본 DB(`https://pickle-office-85755-default-rtdb.firebaseio.com`)에 자동으로 연결돼요.** 아래 3-1~3-5는 다른 Firebase 프로젝트를 직접 만들어 쓰고 싶을 때만 필요한 절차예요.
+**이 페이지는 이미 미전실 기본 DB(`https://pickle-office-85755-default-rtdb.firebaseio.com`)에 자동으로 연결돼요.** 아래 3-1~3-5는 다른 Firebase 프로젝트를 직접 만들어 쓰고 싶을 때만 필요한 절차예요.
 
 기본 DB 대신 다른 DB를 쓰려면: **⚙️ DB 설정** → 주소 입력 → **연결하고 저장**. 저장한 주소는 그 브라우저의 `localStorage`에 남고, 기본 DB보다 우선해요. 반대로 기본 DB 연결을 끄려면 같은 모달의 **로컬 데모로 되돌리기**를 눌러요. (다시 연결하려면 DB 설정 모달의 **기본 DB로 다시 연결** 버튼을 눌러요.)
 
@@ -287,7 +287,7 @@ rooms/
 
 ## 5. 보안·개인정보 메모
 
-- 소스 코드에는 합동 비서실 기본 DB 주소(`databaseURL`)만 들어 있어요. API 키·개인정보는 들어 있지 않고, 사용자가 직접 넣은 설정은 그 브라우저의 `localStorage`에만 저장돼요.
+- 소스 코드에는 미전실 기본 DB 주소(`databaseURL`)만 들어 있어요. API 키·개인정보는 들어 있지 않고, 사용자가 직접 넣은 설정은 그 브라우저의 `localStorage`에만 저장돼요.
 - 기본 DB는 누구나 읽고 쓸 수 있는 규칙이라 **방 코드가 사실상 공유 열쇠**예요. 민감한 내용은 기본 DB에 남기지 마세요.
 - 공개 GitHub Pages에 올라가는 것은 `index.html`, `styles.css`, `app.js`, `README.md` 뿐이에요. Firebase 설정 파일을 저장소에 커밋하지 마세요.
 - Realtime Database에 입력하는 내용은 해당 방에 접근할 수 있는 사람(규칙에 따라 누구든)에게 보여요. 민감한 정보는 남기지 마세요.
