@@ -100,51 +100,71 @@
         const el = doc.querySelector('.instruction-nav-pos');
         return el ? el.textContent.trim() : '—';
       };
-      const slot = doc.querySelector('.compare-slot[data-member-id]');
-      if (!slot) { log.textContent = '스와이프 검증: 카드가 없어 테스트할 수 없음'; return; }
-      const r = slot.getBoundingClientRect();
-      const cy = Math.round(r.top + r.height / 2);
-      const x0 = Math.round(r.left + r.width - 24);
-      const x1 = Math.round(r.left + 24);
+      const slot0 = doc.querySelector('.compare-slot[data-member-id]');
+      if (!slot0) { log.textContent = '스와이프 검증: 카드가 없어 테스트할 수 없음'; return; }
       const before = pos();
 
+      /* 카드는 넘길 때마다 새로 그려지므로 매번 다시 잡는다 */
+      const swipe = (fromRight) => {
+        const slot = doc.querySelector('.compare-slot[data-member-id]');
+        if (!slot) return;
+        const r = slot.getBoundingClientRect();
+        const cy = Math.round(r.top + r.height / 2);
+        const xr = Math.round(r.left + r.width - 24);
+        const xl = Math.round(r.left + 24);
+        fireTouch(doc, slot, 'touchstart', fromRight ? xr : xl, cy);
+        fireTouch(doc, slot, 'touchend', fromRight ? xl : xr, cy);
+      };
+
       /* 1) 왼쪽으로 스와이프 → 더 오래된 지시 */
-      fireTouch(doc, slot, 'touchstart', x0, cy);
-      fireTouch(doc, slot, 'touchend', x1, cy);
+      swipe(true);
       const afterLeft = pos();
       lines.push('1) 카드 위 왼쪽 스와이프: <b>' + before + ' → ' + afterLeft + '</b> (' + (afterLeft !== before ? 'OK' : '변화 없음') + ')');
 
       /* 2) 오른쪽으로 스와이프 → 더 최신 지시 */
-      fireTouch(doc, slot, 'touchstart', x1, cy);
-      fireTouch(doc, slot, 'touchend', x0, cy);
+      swipe(false);
       const afterRight = pos();
       lines.push('2) 카드 위 오른쪽 스와이프: <b>' + afterLeft + ' → ' + afterRight + '</b> (' + (afterRight !== afterLeft ? 'OK' : '변화 없음') + ')');
 
       /* 3) 버튼 위에서 스와이프 → 넘어가면 안 됨 */
-      const btn = slot.querySelector('button');
-      if (btn) {
-        const br = btn.getBoundingClientRect();
+      const slotBtn = doc.querySelector('.compare-slot[data-member-id] button');
+      if (slotBtn) {
+        const br = slotBtn.getBoundingClientRect();
         const by = Math.round(br.top + br.height / 2);
-        const b0 = Math.round(br.left + br.width - 4);
-        const b1 = Math.round(br.left + 4);
-        fireTouch(doc, btn, 'touchstart', b0, by);
-        fireTouch(doc, btn, 'touchend', b1, by);
+        fireTouch(doc, slotBtn, 'touchstart', Math.round(br.left + br.width - 4), by);
+        fireTouch(doc, slotBtn, 'touchend', Math.round(br.left + 4), by);
       }
       const afterBtn = pos();
       lines.push('3) 버튼 위 스와이프(무시돼야 함): <b>' + afterRight + ' → ' + afterBtn + '</b> (' + (afterBtn === afterRight ? 'OK' : '넘어감') + ')');
 
       /* 4) 세로 스크롤(왼쪽으로 60px, 아래로 80px) → 넘어가면 안 됨 */
-      fireTouch(doc, slot, 'touchstart', x0, cy - 40);
-      fireTouch(doc, slot, 'touchend', x0 - 60, cy + 40);
+      const slotDiag = doc.querySelector('.compare-slot[data-member-id]');
+      if (slotDiag) {
+        const dr = slotDiag.getBoundingClientRect();
+        const dx0 = Math.round(dr.left + dr.width - 24);
+        const dy0 = Math.round(dr.top + dr.height / 2 - 40);
+        fireTouch(doc, slotDiag, 'touchstart', dx0, dy0);
+        fireTouch(doc, slotDiag, 'touchend', dx0 - 60, dy0 + 80);
+      }
       const afterDiag = pos();
       lines.push('4) 세로 스크롤 섞인 대각선: <b>' + afterBtn + ' → ' + afterDiag + '</b> (' + (afterDiag === afterBtn ? 'OK' : '넘어감') + ')');
+
+      /* 5) 같은 AI 카드가 화면에 남아 있는지 */
+      const keep = doc.querySelector('.compare-slot[data-member-id][aria-current="true"]') || doc.querySelector('.compare-slot.is-highlighted');
+      if (keep) {
+        const kr = keep.getBoundingClientRect();
+        const visible = kr.top < phone.clientHeight && kr.bottom > 0;
+        lines.push('5) 같은 AI 카드 유지: <b>' + (keep.dataset.memberId || '?') + '</b> · 화면 안 <b>' + (visible ? 'OK' : '벗어남') + '</b> (top ' + Math.round(kr.top) + 'px)');
+      } else {
+        lines.push('5) 같은 AI 카드 유지: 강조 카드 없음');
+      }
 
       log.innerHTML = lines.join('<br>');
     }
 
     if (new URLSearchParams(location.search).get('swipe') === '1') {
       phone.addEventListener('load', () => {
-        setTimeout(() => { try { measure(); swipeTest(); } catch (err) { console.warn('swipe test 실패', err); } }, 9000);
+        setTimeout(() => { try { measure(); swipeTest(); } catch (err) { console.warn('swipe test 실패', err); } }, 12000);
       });
     }
   </script>
