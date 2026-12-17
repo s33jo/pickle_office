@@ -3387,6 +3387,34 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.scene-label .sl-species {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  line-height: 1.5;
+  color: #f1dda6;
+  background: rgba(200, 162, 83, 0.14);
+  border: 1px solid rgba(200, 162, 83, 0.34);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scene-label .sl-auto {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  color: #211706;
+  background: linear-gradient(180deg, #f6e4b0 0%, #d9b45f 100%);
+}
 .scene-label .sl-role {
   font-size: 10px;
   font-weight: 500;
@@ -4270,39 +4298,59 @@ code {
     display: none;
   }
   .scene-label {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     min-width: 0;
     width: auto;
-    max-width: 150px;
-    padding: 4px 9px 4px 8px;
-    border-radius: 999px;
+    max-width: 124px;
+    padding: 4px 8px 5px 8px;
+    border-radius: 9px;
     border-left-width: 2px;
   }
   .scene-label::after {
-    display: none;
+    display: block;
+    bottom: -5px;
+    height: 5px;
   }
   .scene-label .sl-top {
-    gap: 4px;
+    gap: 3px;
   }
   .scene-label .sl-emoji {
-    font-size: 11px;
+    font-size: 10px;
   }
   .scene-label .sl-name {
-    font-size: 11px;
-    max-width: 68px;
+    font-size: 10.5px;
+    max-width: 64px;
+  }
+  .scene-label .sl-auto {
+    display: none;
+  }
+  .scene-label .sl-species {
+    display: inline-flex;
+    max-width: 108px;
+    padding: 0 5px;
+    font-size: 8px;
+    line-height: 1.55;
   }
   .scene-label .sl-role {
     display: none;
   }
   .scene-label .sl-status {
-    font-size: 8.5px;
+    font-size: 8px;
     padding: 0;
     margin-top: 0;
     gap: 3px;
     background: transparent;
     border: 0;
+  }
+  .scene-label .sl-status.is-working {
+    background: transparent;
+    border: 0;
+  }
+  .scene-label .sl-status.is-done {
+    padding: 0 5px;
+    background: linear-gradient(180deg, #f3e6c2 0%, #dcc48c 100%);
   }
   .scene-label .sl-status-dot {
     width: 4px;

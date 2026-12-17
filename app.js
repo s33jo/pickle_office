@@ -3605,19 +3605,20 @@ function renderCompare() {
 
   const all = sortInstructionsDesc(instructionList());
   if (all.length === 0) {
-    if (progress) progress.textContent = '0/8';
+    if (progress) progress.textContent = `0/${getActiveRoster().length}`;
     box.replaceChildren();
     renderCompareTabs([], null);
     renderCompareCounts(null);
     renderSendStatus();
     const isDemo = state.mode === 'demo' || state.mode === 'demo-fallback';
+    const activeCount = getActiveRoster().length;
     grid.replaceChildren(
       h(
         'div',
         { class: 'empty compare-empty' },
         h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '📢'),
         h('strong', {}, '아직 보낸 지시가 없어요'),
-        h('p', {}, '맨 위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 ‘지시 보내기’를 눌러 보세요. 8개 AI의 답변이 여기에 나란히 모여요.'),
+        h('p', {}, `맨 위 ‘통합 지시창’에 지시를 쓰고 대상 AI를 고른 뒤 ‘지시 보내기’를 눌러 보세요. ${activeCount > 0 ? `${activeCount}개 AI의 답변이 여기에 나란히 모여요.` : '켜진 AI들의 답변이 여기에 나란히 모여요.'}`),
         h(
           'div',
           { class: 'empty-actions' },

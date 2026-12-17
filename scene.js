@@ -1,9 +1,12 @@
 /* ==========================================================================
-   합동 비서실 · 3D 시티뷰 펜트하우스 (scene.js)
+   합동 비서실 · 3D 숲속 딱정벌레 정원 (scene.js)
    - Three.js r160 (ES Module + importmap, 빌드 도구 없음)
-   - 트와일라잇 스카이라인 너머 유리 커튼월 펜트하우스 안 6(+커스텀) AI 워크스테이션
-   - 각 책상: 모니터 · 의자 · 스탠드 조명 · 시그니처 컬러 바닥 링 · 회전하는 글로우 코어
-   - HTML 오버레이 홀로그래픽 명판(이름 · 역할 · 실시간 상태)을 매 프레임 3D→2D 투영
+   - 숲속뷰에 어울리는 이끼 낀 그루터기 위, AI마다 다른 장수풍뎅이·사슴벌레가 앉아 있다
+     (피클=헤라클레스 장수풍뎅이 · 제미나이=메탈리퍼 가위사슴벌레 · 그록=코카서스 장수풍뎅이 ·
+      오픈라우터=두점박이사슴벌레 · 지피티=기라파 톱사슴벌레 · 클로드=무지개 사슴벌레 ·
+      퍼플렉시티=네프튠 장수풍뎅이 · 뮤즈=엘라푸스 사슴벌레)
+   - 자동 연결된 4명은 앞줄에 부채꼴로 전진 배치, 수동/커스텀 AI는 뒤줄에 배치
+   - HTML 오버레이 홀로그래픽 명판(이름 · 종 배지 · 실시간 상태)을 매 프레임 3D→2D 투영
    - 하단 카메라 필 바(전체 뷰 / 시티뷰 / AI별)로 부드럽게 카메라 이동
    - app.js 와는 CustomEvent 로만 연결되어, 3D 로딩 실패 시에도 본문 기능은 그대로 동작
    ========================================================================== */
@@ -19,48 +22,57 @@ const EVENT_MEMBER_PILL = 'pickle-office:member-pill';
 
 const STATUS_LABEL = { idle: '대기 중', working: '작업 중', done: '답변 완료' };
 const FALLBACK_COLOR = '#c8a253';
-/* 책상 배치 순서 — app.js 의 AI_MEMBERS 순서와 같게 맞춘다(자동 AI 1~4번이 앞줄 왼쪽부터)
-   시계 모델은 member.id 기준 WATCH_SPECS 로 따로 매핑되므로 순서가 바뀌어도 각 AI의 롤렉스는 그대로다. */
+/* 딱정벌레 배치 순서 — app.js 의 AI_MEMBERS 순서와 같게 맞춘다(자동 AI 1~4번이 앞줄 왼쪽부터)
+   종은 member.id 기준 BEETLE_SPECS 로 매핑되므로 순서가 바뀌어도 각 AI의 딱정벌레는 그대로다. */
 const BUILTIN_IDS = ['pickle', 'gemini', 'groq', 'openrouter', 'gpt', 'claude', 'perplexity', 'muse'];
-const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
-/* 책상 배치 슬롯 — 와이드(가로) / 컴팩트(세로·모바일) */
-const DESK_SLOTS_WIDE = [
-  { x: -9.2, z: 1.5 },
-  { x: -6.57, z: 0.95 },
-  { x: -3.94, z: 0.58 },
-  { x: -1.31, z: 0.36 },
-  { x: 1.31, z: 0.36 },
-  { x: 3.94, z: 0.58 },
-  { x: 6.57, z: 0.95 },
-  { x: 9.2, z: 1.5 },
-];
-const CUSTOM_SLOTS_WIDE = [
-  { x: -7.4, z: -2.45 },
-  { x: -4.48, z: -2.45 },
-  { x: -1.5, z: -2.45 },
-  { x: 1.5, z: -2.45 },
-  { x: 4.48, z: -2.45 },
-  { x: 7.4, z: -2.45 },
-];
-const DESK_SLOTS_COMPACT = [
-  { x: -2.0, z: 3.3 },
-  { x: 2.0, z: 3.3 },
-  { x: -3.0, z: 0.15 },
-  { x: 0, z: 0.15 },
-  { x: 3.0, z: 0.15 },
-  { x: -3.2, z: -3.0 },
-  { x: 0, z: -3.0 },
-  { x: 3.2, z: -3.0 },
-];
-const CUSTOM_SLOTS_COMPACT = [
-  { x: -3.25, z: -5.0 },
-  { x: 0, z: -5.0 },
-  { x: 3.25, z: -5.0 },
-  { x: -3.25, z: -6.6 },
-  { x: 0, z: -6.6 },
-  { x: 3.25, z: -6.6 },
-];
+/* 그루터기 배치 슬롯 — 와이드(가로) / 컴팩트(세로·모바일)
+   front = 자동 연결 AI 4명(전진 배치), back = 수동 AI 4명, custom = 커스텀 AI */
+const POST_SLOTS_WIDE = {
+  front: [
+    { x: -6.4, z: 1.9 },
+    { x: -2.35, z: 1.2 },
+    { x: 2.35, z: 1.2 },
+    { x: 6.4, z: 1.9 },
+  ],
+  back: [
+    { x: -7.15, z: -2.5 },
+    { x: -2.6, z: -3.15 },
+    { x: 2.6, z: -3.15 },
+    { x: 7.15, z: -2.5 },
+  ],
+  custom: [
+    { x: -8.5, z: -4.0 },
+    { x: -5.1, z: -4.15 },
+    { x: -1.75, z: -4.0 },
+    { x: 1.75, z: -4.0 },
+    { x: 5.1, z: -4.15 },
+    { x: 8.5, z: -4.0 },
+  ],
+};
+const POST_SLOTS_COMPACT = {
+  front: [
+    { x: -2.05, z: 1.2 },
+    { x: -0.7, z: 0.68 },
+    { x: 0.7, z: 0.68 },
+    { x: 2.05, z: 1.2 },
+  ],
+  back: [
+    { x: -2.95, z: -1.15 },
+    { x: -1.0, z: -1.62 },
+    { x: 1.0, z: -1.62 },
+    { x: 2.95, z: -1.15 },
+  ],
+  custom: [
+    { x: -2.9, z: -3.5 },
+    { x: 0, z: -3.95 },
+    { x: 2.9, z: -3.5 },
+    { x: -2.9, z: -5.6 },
+    { x: 0, z: -6.0 },
+    { x: 2.9, z: -5.6 },
+  ],
+};
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const ROOM = { halfW: 11, backZ: -6.8, frontZ: 6.8, floorFront: 12, glassH: 3.5 };
 
@@ -93,7 +105,7 @@ let tableGroup = null;
 let tableHolo = null;
 let tween = null;
 
-const desks = new Map(); // memberId -> desk entry
+const posts = new Map(); // memberId -> beetle post entry (stump · beetle · label)
 const hitMeshes = [];
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
@@ -1604,6 +1616,9 @@ function createLabel(member) {
   btn.className = 'scene-label';
   btn.dataset.memberId = member.id;
   btn.style.setProperty('--label-color', member.color);
+  const spec = beetleSpecFor(member);
+  const isAuto = BUILTIN_IDS.indexOf(member.id) >= 0 && BUILTIN_IDS.indexOf(member.id) < 4;
+  btn.title = `${member.name} · ${spec.species} · ${member.role}`;
 
   const top = document.createElement('span');
   top.className = 'sl-top';
@@ -1615,10 +1630,17 @@ function createLabel(member) {
   name.className = 'sl-name';
   name.textContent = member.name;
   top.append(emoji, name);
+  if (isAuto) {
+    const autoTag = document.createElement('span');
+    autoTag.className = 'sl-auto';
+    autoTag.textContent = '자동';
+    top.append(autoTag);
+  }
 
-  const role = document.createElement('span');
-  role.className = 'sl-role';
-  role.textContent = member.role;
+  // 종 배지 — 이 AI가 어떤 장수풍뎅이/사슴벌레인지 명판에 그대로 보여 준다
+  const species = document.createElement('span');
+  species.className = 'sl-species';
+  species.textContent = `🪲 ${spec.species}`;
 
   const status = document.createElement('span');
   status.className = 'sl-status is-idle';
@@ -1630,185 +1652,37 @@ function createLabel(member) {
   statusText.textContent = STATUS_LABEL.idle;
   status.append(dot, statusText);
 
-  btn.append(top, role, status);
-  return { btn, emoji, name, role, status, statusText };
+  btn.append(top, species, status);
+  return { btn, emoji, name, species, status, statusText };
 }
 
 /* --------------------------------------------------------------------------
-   롤렉스 부티크 디스플레이 — AI 책상마다 워치 스탠드와 롤렉스 워치
-   (모니터 · 키보드 · 스탠드 · 오브를 대신한다)
+   딱정벌레 도감 — AI마다 다른 장수풍뎅이 · 사슴벌레가 이끼 낀 그루터기에 앉아 있다
+   (책상과 롤렉스 워치는 모두 걷어 내고, 숲속뷰에 어울리는 자연 조각으로 교체)
    -------------------------------------------------------------------------- */
 
-const WATCH_CASE_R = 0.105;
+/* 금속·진주빛 껍질 반사를 위한 작은 숲속 환경맵 (밝은 하늘 + 초록 바닥 + 따뜻한 소프트박스) */
+let beetleEnvRT = null;
+let beetleEnvSource = null;
 
-/* 멤버별 롤렉스 모델 */
-const WATCH_SPECS = {
-  pickle: {
-    model: 'GMT-MASTER II',
-    nick: '루트비어',
-    caseMetal: 'everose',
-    linkMain: 'everose',
-    linkSide: 'steel',
-    bracelet: 'oyster',
-    bezel: 'gmt_split',
-    dial: { style: 'sunburst', base: '#0a0a0c', light: '#242028', dark: '#040406', txt: '#e9cfae' },
-    date: true,
-    cyclops: true,
-    gmtHand: true,
-    second: '#d7b477',
-    accent: '#c98a6d',
-    crownGuards: true,
-  },
-  gemini: {
-    model: 'DATEJUST',
-    nick: '데이저스트',
-    caseMetal: 'steel',
-    linkMain: 'steel',
-    linkSide: 'steel',
-    bracelet: 'jubilee',
-    bezel: 'fluted',
-    dial: { style: 'sunburst', base: '#12498f', light: '#3f8ede', dark: '#062246', txt: '#f0f4f8' },
-    date: true,
-    cyclops: true,
-    second: '#d9dde2',
-    accent: '#3f8ede',
-    crownGuards: false,
-  },
-  gpt: {
-    model: 'SUBMARINER',
-    nick: '청콤',
-    caseMetal: 'gold',
-    linkMain: 'gold',
-    linkSide: 'steel',
-    bracelet: 'oyster',
-    bezel: 'dive_blue',
-    dial: { style: 'sunburst', base: '#0c3ea3', light: '#3a7ce0', dark: '#04153f', txt: '#ffffff' },
-    date: true,
-    cyclops: true,
-    second: '#d9b25f',
-    accent: '#2a6bd8',
-    crownGuards: true,
-  },
-  claude: {
-    model: 'SUBMARINER',
-    nick: '흑콤',
-    caseMetal: 'gold',
-    linkMain: 'gold',
-    linkSide: 'steel',
-    bracelet: 'oyster',
-    bezel: 'dive_black',
-    dial: { style: 'flat', base: '#08080a', light: '#1a1a1e', dark: '#020203', txt: '#f2f2f2' },
-    date: true,
-    cyclops: true,
-    second: '#d9b25f',
-    accent: '#d9b25f',
-    crownGuards: true,
-  },
-  perplexity: {
-    model: 'YACHT-MASTER',
-    nick: '요트마스터',
-    caseMetal: 'platinum',
-    linkMain: 'platinum',
-    linkSide: 'platinum',
-    bracelet: 'oysterflex',
-    bezel: 'yacht',
-    dial: { style: 'flat', base: '#343a42', light: '#596370', dark: '#1d2228', txt: '#f4f6f8' },
-    date: true,
-    cyclops: true,
-    second: '#e0403a',
-    accent: '#e0403a',
-    crownGuards: false,
-  },
-  muse: {
-    model: 'COSMOGRAPH',
-    nick: '데이토나',
-    caseMetal: 'steel',
-    linkMain: 'steel',
-    linkSide: 'steel',
-    bracelet: 'oyster',
-    bezel: 'tachymeter',
-    dial: { style: 'flat', base: '#f1efe8', light: '#ffffff', dark: '#dcd8cc', txt: '#141416' },
-    date: false,
-    cyclops: false,
-    chrono: true,
-    second: '#141416',
-    accent: '#141416',
-    crownGuards: false,
-  },
-  groq: {
-    model: 'SUBMARINER',
-    nick: '스타벅스',
-    caseMetal: 'steel',
-    linkMain: 'steel',
-    linkSide: 'steel',
-    bracelet: 'oyster',
-    bezel: 'dive_green',
-    dial: { style: 'sunburst', base: '#0d5c33', light: '#2fae6a', dark: '#04301b', txt: '#f2f7f3' },
-    date: true,
-    cyclops: true,
-    second: '#d9dde2',
-    accent: '#f97316',
-    crownGuards: true,
-  },
-  openrouter: {
-    model: 'DAY-DATE',
-    nick: '프레지던트',
-    caseMetal: 'gold',
-    linkMain: 'gold',
-    linkSide: 'gold',
-    bracelet: 'president',
-    bezel: 'fluted_gold',
-    dial: { style: 'sunburst', base: '#2b1554', light: '#7c5ce0', dark: '#120827', txt: '#f4ecff' },
-    date: true,
-    cyclops: true,
-    second: '#e8cf8f',
-    accent: '#a78bfa',
-    crownGuards: false,
-  },
-};
-
-const WATCH_SPEC_DEFAULT = {
-  model: 'OYSTER PERPETUAL',
-  nick: '드레스 워치',
-  caseMetal: 'gold',
-  linkMain: 'gold',
-  linkSide: 'gold',
-  bracelet: 'leather',
-  bezel: 'fluted_gold',
-  dial: { style: 'sunburst', base: '#0b3b2c', light: '#1d7d5e', dark: '#04221a', txt: '#f6e7bd' },
-  date: true,
-  cyclops: true,
-  second: '#f0dca8',
-  accent: '#1d7d5e',
-  crownGuards: false,
-};
-
-function watchSpecFor(member) {
-  return WATCH_SPECS[member && member.id] || WATCH_SPEC_DEFAULT;
-}
-
-/* --- 금속 반사용 환경맵 (부티크 조명 = 어두운 방 + 따뜻한 소프트박스) --------- */
-let watchEnvRT = null;
-let watchEnvSource = null;
-
-function makeWatchEnvSource() {
+function makeBeetleEnvSource() {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 512;
   const g = c.getContext('2d');
-  const bg = g.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0, '#1a2233');
-  bg.addColorStop(0.45, '#0a0f18');
-  bg.addColorStop(1, '#03060a');
-  g.fillStyle = bg;
+  const sky = g.createLinearGradient(0, 0, 0, 512);
+  sky.addColorStop(0, '#5d7594');
+  sky.addColorStop(0.42, '#a39f86');
+  sky.addColorStop(0.56, '#3f5c44');
+  sky.addColorStop(1, '#0b1610');
+  g.fillStyle = sky;
   g.fillRect(0, 0, 1024, 512);
-
-  // 부티크 소프트박스 (따뜻한 띠 조명)
+  // 부드러운 소프트박스 하이라이트 — 갑옷 껍질에 길고 또렷한 반사띠를 만든다
   const strips = [
-    { y: 58, h: 26, a: 0.95, w: 760, x: 120, color: '255,238,205' },
-    { y: 118, h: 12, a: 0.5, w: 520, x: 300, color: '255,225,180' },
-    { y: 300, h: 10, a: 0.28, w: 900, x: 60, color: '215,232,255' },
-    { y: 372, h: 18, a: 0.45, w: 420, x: 480, color: '255,226,186' },
+    { x: 140, y: 40, w: 740, h: 28, a: 0.72, color: '255,244,220' },
+    { x: 290, y: 94, w: 480, h: 12, a: 0.34, color: '255,228,180' },
+    { x: 60, y: 250, w: 260, h: 18, a: 0.32, color: '190,245,210' },
+    { x: 720, y: 282, w: 240, h: 20, a: 0.38, color: '255,214,150' },
   ];
   for (const s of strips) {
     const grad = g.createLinearGradient(0, s.y, 0, s.y + s.h);
@@ -1818,1179 +1692,922 @@ function makeWatchEnvSource() {
     g.fillStyle = grad;
     g.fillRect(s.x, s.y, s.w, s.h);
   }
-  // 좌우의 밝은 기둥 (쇼케이스 유리 반사)
-  for (const x of [96, 512, 900]) {
-    const grad = g.createLinearGradient(x - 40, 0, x + 40, 0);
-    grad.addColorStop(0, 'rgba(255,246,226,0)');
-    grad.addColorStop(0.5, 'rgba(255,248,232,0.32)');
-    grad.addColorStop(1, 'rgba(255,246,226,0)');
-    g.fillStyle = grad;
-    g.fillRect(x - 40, 150, 80, 250);
-  }
   const tex = new THREE.CanvasTexture(c);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function getWatchEnv() {
-  if (watchEnvRT) return watchEnvRT.texture;
+function getBeetleEnv() {
+  if (beetleEnvRT) return beetleEnvRT.texture;
   if (!renderer) return null;
   try {
-    if (!watchEnvSource) watchEnvSource = makeWatchEnvSource();
+    if (!beetleEnvSource) beetleEnvSource = makeBeetleEnvSource();
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
-    watchEnvRT = pmrem.fromEquirectangular(watchEnvSource);
+    beetleEnvRT = pmrem.fromEquirectangular(beetleEnvSource);
     pmrem.dispose();
   } catch (err) {
-    watchEnvRT = null;
+    beetleEnvRT = null;
   }
-  return watchEnvRT ? watchEnvRT.texture : null;
+  return beetleEnvRT ? beetleEnvRT.texture : null;
 }
 
-/* --- 캔버스 텍스처 헬퍼 ---------------------------------------------------- */
-function makeCanvas(size) {
+/* --- 그루터기 텍스처 (나무껍질 · 나이테 · 이끼 패치) -------------------------- */
+function makeBarkTexture(seed) {
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  return c;
-}
-
-function canvasTexture(canvas, anisotropy) {
-  const tex = new THREE.CanvasTexture(canvas);
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const rnd = mulberry32((seed || 1) * 7919 + 13);
+  const base = g.createLinearGradient(0, 0, 256, 0);
+  base.addColorStop(0, '#3b2a1c');
+  base.addColorStop(0.5, '#5c432b');
+  base.addColorStop(1, '#33241a');
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 95; i += 1) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const len = 20 + rnd() * 95;
+    g.strokeStyle = rnd() < 0.5 ? `rgba(22,14,9,${0.25 + rnd() * 0.35})` : `rgba(128,96,62,${0.16 + rnd() * 0.22})`;
+    g.lineWidth = 1 + rnd() * 4;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (rnd() - 0.5) * 8, y + len);
+    g.stroke();
+  }
+  for (let i = 0; i < 16; i += 1) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const r = 6 + rnd() * 16;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(96,138,62,${0.35 + rnd() * 0.25})`);
+    gr.addColorStop(1, 'rgba(96,138,62,0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = anisotropy || 8;
   return tex;
 }
 
-/* 롤렉스 왕관 로고 (5개 뾰족 + 5개 점) */
-function drawCrown(g, cx, cy, scale, color) {
-  g.save();
-  g.translate(cx, cy);
-  g.scale(scale, scale);
-  g.fillStyle = color;
-  // 왕관 몸통
-  g.beginPath();
-  g.moveTo(-13, 6);
-  g.lineTo(-15, -7);
-  g.lineTo(-9, 0);
-  g.lineTo(-6, -12);
-  g.lineTo(-1, -1);
-  g.lineTo(0, -14);
-  g.lineTo(1, -1);
-  g.lineTo(6, -12);
-  g.lineTo(9, 0);
-  g.lineTo(15, -7);
-  g.lineTo(13, 6);
-  g.closePath();
-  g.fill();
-  g.beginPath();
-  g.ellipse(0, 9, 13, 3.4, 0, 0, Math.PI * 2);
-  g.fill();
-  // 왕관 위 다이아몬드 점
-  const dots = [
-    [-15, -10],
-    [-6, -15],
-    [0, -18],
-    [6, -15],
-    [15, -10],
-  ];
-  for (const [dx, dy] of dots) {
-    g.beginPath();
-    g.arc(dx, dy, 2.2, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
-}
-
-/* --- 다이얼 텍스처 --------------------------------------------------------- */
-function makeRolexDial(spec) {
-  const S = 1024;
-  const c = makeCanvas(S);
-  const g = c.getContext('2d');
-  const cx = S / 2;
-  const cy = S / 2;
-  const R = S / 2;
-  const dial = spec.dial;
-
-  g.save();
-  g.beginPath();
-  g.arc(cx, cy, R, 0, Math.PI * 2);
-  g.clip();
-
-  // 바탕
-  if (dial.style === 'sunburst') {
-    const grad = g.createRadialGradient(cx - R * 0.28, cy - R * 0.34, R * 0.04, cx, cy, R * 1.06);
-    grad.addColorStop(0, dial.light);
-    grad.addColorStop(0.42, dial.base);
-    grad.addColorStop(1, dial.dark);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, S, S);
-    const rays = 320;
-    for (let i = 0; i < rays; i += 1) {
-      const a = (i / rays) * Math.PI * 2;
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.lineTo(cx + Math.cos(a) * R * 1.3, cy + Math.sin(a) * R * 1.3);
-      g.lineWidth = 2.6;
-      g.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.07)';
-      g.stroke();
-    }
-  } else {
-    g.fillStyle = dial.base;
-    g.fillRect(0, 0, S, S);
-    const grad = g.createRadialGradient(cx - R * 0.30, cy - R * 0.36, R * 0.1, cx, cy, R * 1.02);
-    grad.addColorStop(0, 'rgba(255,255,255,0.16)');
-    grad.addColorStop(0.55, 'rgba(255,255,255,0.02)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.22)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, S, S);
-    g.strokeStyle = 'rgba(255,255,255,0.06)';
-    g.lineWidth = 1.6;
-    for (let i = 0; i < 6; i += 1) {
-      g.beginPath();
-      g.arc(cx, cy, R * (0.18 + i * 0.14), 0, Math.PI * 2);
-      g.stroke();
-    }
-  }
-
-  // 미닛 트랙
-  g.strokeStyle = dial.txt;
-  g.globalAlpha = 0.55;
-  for (let i = 0; i < 60; i += 1) {
-    const a = (i / 60) * Math.PI * 2;
-    const inner = R * (i % 5 === 0 ? 0.925 : 0.948);
-    g.lineWidth = i % 5 === 0 ? 3.4 : 1.6;
-    g.beginPath();
-    g.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-    g.lineTo(cx + Math.cos(a) * R * 0.975, cy + Math.sin(a) * R * 0.975);
-    g.stroke();
-  }
-  g.globalAlpha = 1;
-
-  const lume = spec.chrono ? '#f4f4f4' : '#eef6ff';
-  const frame = spec.chrono ? '#2a2a2c' : dial.txt;
-
-  // 아워 인덱스
-  for (let h = 0; h < 12; h += 1) {
-    if (spec.date && h === 3) continue;
-    const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(a);
-    const wide = spec.chrono ? 0.028 : 0.034;
-    const tall = h === 0 ? 0.115 : 0.098;
-    const draw = (offsetX) => {
-      g.fillStyle = frame;
-      g.fillRect(-wide * R * 0.5 + offsetX, -R * 0.905, wide * R, tall * R);
-      g.fillStyle = lume;
-      g.fillRect(
-        -wide * R * 0.5 + offsetX + R * 0.006,
-        -R * 0.898,
-        wide * R - R * 0.012,
-        (tall - 0.012) * R,
-      );
-    };
-    if (h === 0) {
-      draw(-R * 0.032);
-      draw(R * 0.032);
-    } else if (spec.chrono || h === 6 || h === 9) {
-      draw(0);
-    } else {
-      draw(0);
-    }
-    g.restore();
-  }
-
-  // 데이토나 서브 다이얼 3개 (3 · 6 · 9시)
-  if (spec.chrono) {
-    const subs = [
-      { a: -Math.PI / 2 + Math.PI / 2, r: 0.50, label: '30' },
-      { a: -Math.PI / 2 + Math.PI, r: 0.50, label: '60' },
-      { a: -Math.PI / 2 + (Math.PI * 3) / 2, r: 0.50, label: '12' },
-    ];
-    for (const sub of subs) {
-      const sx = cx + Math.cos(sub.a) * R * sub.r;
-      const sy = cy + Math.sin(sub.a) * R * sub.r;
-      const sr = R * 0.215;
-      g.fillStyle = '#111113';
-      g.beginPath();
-      g.arc(sx, sy, sr, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = 'rgba(240,240,240,0.55)';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(sx, sy, sr * 0.86, 0, Math.PI * 2);
-      g.stroke();
-      g.strokeStyle = 'rgba(245,245,245,0.8)';
-      for (let i = 0; i < 20; i += 1) {
-        const a2 = (i / 20) * Math.PI * 2;
-        g.lineWidth = i % 5 === 0 ? 3 : 1.4;
-        g.beginPath();
-        g.moveTo(sx + Math.cos(a2) * sr * 0.92, sy + Math.sin(a2) * sr * 0.92);
-        g.lineTo(sx + Math.cos(a2) * sr * 0.78, sy + Math.sin(a2) * sr * 0.78);
-        g.stroke();
-      }
-      g.fillStyle = '#f2f2f2';
-      g.font = `600 ${Math.round(R * 0.085)}px "Helvetica Neue", Arial, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(sub.label, sx, sy - sr * 0.55);
-    }
-    // 레드 스펙 글자
-    g.fillStyle = '#c8352b';
-    g.font = `700 ${Math.round(R * 0.062)}px "Helvetica Neue", Arial, sans-serif`;
-    g.textAlign = 'center';
-    g.fillText('DAYTONA', cx, cy + R * 0.30);
-  }
-
-  // 날짜창 (3시)
-  if (spec.date) {
-    const dw = R * 0.20;
-    const dh = R * 0.135;
-    const dx = cx + R * 0.615;
-    g.fillStyle = '#f7f6f2';
-    g.fillRect(dx - dw / 2, cy - dh / 2, dw, dh);
-    g.strokeStyle = spec.chrono ? '#2a2a2c' : dial.txt;
-    g.lineWidth = 3;
-    g.strokeRect(dx - dw / 2, cy - dh / 2, dw, dh);
-    g.fillStyle = '#121214';
-    g.font = `700 ${Math.round(dh * 0.82)}px "Helvetica Neue", Arial, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('16', dx, cy + dh * 0.04);
-  }
-
-  // 12시 로고 · 텍스트
-  const txt = dial.txt;
-  drawCrown(g, cx, cy - R * 0.545, R * 0.0075, txt);
-  g.fillStyle = txt;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = `700 ${Math.round(R * 0.098)}px Georgia, "Times New Roman", serif`;
-  g.fillText('ROLEX', cx, cy - R * 0.415);
-
-  g.font = `600 ${Math.round(R * 0.050)}px "Helvetica Neue", Arial, sans-serif`;
-  const isYacht = spec.bezel === 'yacht';
-  if (isYacht) {
-    g.fillStyle = '#d8403a';
-    g.fillText('YACHT-MASTER', cx, cy + R * 0.40);
-  } else if (spec.chrono) {
-    g.fillText('COSMOGRAPH', cx, cy + R * 0.72);
-  } else {
-    g.fillText(spec.model, cx, cy + R * 0.42);
-  }
-
-  g.fillStyle = isYacht ? txt : txt;
-  g.font = `500 ${Math.round(R * 0.038)}px "Helvetica Neue", Arial, sans-serif`;
-  g.fillText('OYSTER PERPETUAL', cx, cy - R * 0.315);
-  g.fillText(isYacht ? 'PLATINUM' : 'SUPERLATIVE CHRONOMETER', cx, cy + R * 0.62);
-  g.fillText('OFFICIALLY CERTIFIED', cx, cy + R * 0.685);
-
-  // 다이얼 가장자리 그림자
-  const edge = g.createRadialGradient(cx, cy, R * 0.72, cx, cy, R);
-  edge.addColorStop(0, 'rgba(0,0,0,0)');
-  edge.addColorStop(1, 'rgba(0,0,0,0.42)');
-  g.fillStyle = edge;
-  g.fillRect(0, 0, S, S);
-
-  g.restore();
-  return canvasTexture(c, 8);
-}
-
-/* --- 베젤 인서트 텍스처 ----------------------------------------------------- */
-function bezelBase(g, S, innerRatio, colorTop, colorBottom) {
-  const cx = S / 2;
-  const cy = S / 2;
-  const R = S / 2;
-  const rin = R * innerRatio;
-  const ring = (fill) => {
-    g.beginPath();
-    g.arc(cx, cy, R, 0, Math.PI * 2);
-    g.arc(cx, cy, rin, 0, Math.PI * 2, true);
-    g.closePath();
-    g.fillStyle = fill;
-    g.fill();
-  };
-  if (colorBottom === undefined || colorBottom === colorTop) {
-    ring(colorTop);
-  } else {
-    // 18시 방향(위) 색 / 6시 방향(아래) 색
-    g.save();
-    g.beginPath();
-    g.arc(cx, cy, R, 0, Math.PI * 2);
-    g.arc(cx, cy, rin, 0, Math.PI * 2, true);
-    g.clip();
-    g.fillStyle = colorBottom;
-    g.fillRect(0, cy, S, cy);
-    g.fillStyle = colorTop;
-    g.fillRect(0, 0, S, cy);
-    g.restore();
-  }
-  return { cx, cy, R, rin };
-}
-
-function ringText(g, cx, cy, radius, angleDeg, text, opts) {
-  const o = opts || {};
-  g.save();
-  g.translate(cx, cy);
-  g.rotate((angleDeg * Math.PI) / 180);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = o.color || '#f3e3bd';
-  g.font = `${o.weight || 700} ${o.size}px "Helvetica Neue", Arial, sans-serif`;
-  g.fillText(text, 0, -radius);
-  g.restore();
-}
-
-function makeBezelInsert(spec) {
-  const S = 1024;
-  const c = makeCanvas(S);
-  const g = c.getContext('2d');
-  const kind = spec.bezel;
-
-  if (kind === 'gmt_split') {
-    const { cx, cy, R, rin } = bezelBase(g, S, 0.80, '#5b3623', '#0a0a0c');
-    // 분할선 (금장)
-    g.strokeStyle = '#d9b25f';
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(cx, cy - R);
-    g.lineTo(cx, cy - rin);
-    g.moveTo(cx, cy + R);
-    g.lineTo(cx, cy + rin);
-    g.stroke();
-    // 24시간 눈금
-    for (let i = 0; i < 24; i += 1) {
-      const a = (i / 24) * 360;
-      if (i % 2 === 0) {
-        ringText(g, cx, cy, R * 0.905, a, String(i === 0 ? 24 : i), { size: Math.round(R * 0.13), color: '#f0d9a8' });
-      } else {
-        g.save();
-        g.translate(cx, cy);
-        g.rotate((a * Math.PI) / 180);
-        g.fillStyle = '#f0d9a8';
-        g.fillRect(-4, -R * 0.95, 8, R * 0.09);
-        g.restore();
-      }
-    }
-    // 12시 위치 삼각형 (발광점)
-    g.save();
-    g.translate(cx, cy - R * 0.9);
-    g.fillStyle = '#f7f2e2';
-    g.beginPath();
-    g.moveTo(0, -18);
-    g.lineTo(16, 14);
-    g.lineTo(-16, 14);
-    g.closePath();
-    g.fill();
-    g.restore();
-  } else if (kind === 'dive_blue' || kind === 'dive_black' || kind === 'dive_green') {
-    const fill = kind === 'dive_blue' ? '#123a9e' : kind === 'dive_green' ? '#0f6b3a' : '#0a0a0c';
-    const { cx, cy, R, rin } = bezelBase(g, S, 0.80, fill);
-    for (let i = 0; i < 60; i += 1) {
-      const a = (i / 60) * 360;
-      const major = i % 5 === 0;
-      g.save();
-      g.translate(cx, cy);
-      g.rotate((a * Math.PI) / 180);
-      g.fillStyle = '#d9b25f';
-      g.fillRect(major ? -5 : -2.4, -R * 0.955, major ? 10 : 4.8, R * (major ? 0.09 : 0.05));
-      g.restore();
-    }
-    for (let i = 10; i <= 50; i += 10) {
-      ringText(g, cx, cy, R * 0.855, i * 6, String(i), { size: Math.round(R * 0.135), color: '#f0d9a8' });
-    }
-    // 12시 삼각형 + 펄
-    g.save();
-    g.translate(cx, cy - R * 0.875);
-    g.fillStyle = '#f2ead2';
-    g.beginPath();
-    g.moveTo(0, -20);
-    g.lineTo(18, 12);
-    g.lineTo(-18, 12);
-    g.closePath();
-    g.fill();
-    g.beginPath();
-    g.arc(0, 34, 15, 0, Math.PI * 2);
-    g.fillStyle = '#e9f4ff';
-    g.fill();
-    g.restore();
-  } else if (kind === 'tachymeter') {
-    const { cx, cy, R } = bezelBase(g, S, 0.78, '#0a0a0c');
-    const values = [60, 65, 70, 75, 80, 90, 100, 120, 140, 160, 180, 200, 240, 300, 400];
-    for (let i = 0; i < 72; i += 1) {
-      const a = (i / 72) * 360;
-      g.save();
-      g.translate(cx, cy);
-      g.rotate((a * Math.PI) / 180);
-      g.fillStyle = 'rgba(245,245,245,0.85)';
-      const major = i % 6 === 0;
-      g.fillRect(major ? -4 : -2, -R * 0.955, major ? 8 : 4, R * (major ? 0.07 : 0.04));
-      g.restore();
-    }
-    for (let i = 0; i < values.length; i += 1) {
-      // 타키미터 눈금은 60초에서 시작해 시계방향으로 촘촘해진다
-      const ratio = 60 / values[i];
-      const a = ratio * 360;
-      if (a > -1 && a < 361) {
-        ringText(g, cx, cy, R * 0.86, a, String(values[i]), {
-          size: Math.round(R * 0.105),
-          color: '#f5f5f5',
-          weight: 600,
-        });
-      }
-    }
-  } else if (kind === 'yacht') {
-    const { cx, cy, R } = bezelBase(g, S, 0.78, '#b9bfc6');
-    // 입체감 있는 광택 눈금
-    for (let i = 0; i < 60; i += 1) {
-      const a = (i / 60) * 360;
-      const major = i % 5 === 0;
-      g.save();
-      g.translate(cx, cy);
-      g.rotate((a * Math.PI) / 180);
-      g.fillStyle = 'rgba(255,255,255,0.95)';
-      g.fillRect(major ? -5 : -2, -R * 0.955, major ? 10 : 4, R * (major ? 0.085 : 0.045));
-      g.fillStyle = 'rgba(90,98,108,0.55)';
-      g.fillRect(major ? -5 : -2, -R * 0.87, major ? 10 : 4, R * 0.014);
-      g.restore();
-    }
-    for (let i = 0; i < 12; i += 1) {
-      ringText(g, cx, cy, R * 0.845, i * 30, String(i === 0 ? 60 : i * 5), {
-        size: Math.round(R * 0.125),
-        color: '#fbfcfe',
-        weight: 700,
-      });
-    }
-  } else {
-    return null;
-  }
-  return canvasTexture(c, 8);
-}
-
-function makeFlutedTexture(spec) {
-  const S = 1024;
-  const c = makeCanvas(S);
-  const g = c.getContext('2d');
-  const cx = S / 2;
-  const cy = S / 2;
-  const R = S / 2;
-  const rin = R * 0.76;
-  g.clearRect(0, 0, S, S);
-  const gold = spec.bezel === 'fluted_gold' || spec.caseMetal === 'gold';
-  const flutes = 64;
-  for (let i = 0; i < flutes; i += 1) {
-    const a0 = (i / flutes) * Math.PI * 2;
-    const a1 = ((i + 1) / flutes) * Math.PI * 2;
-    const grad = g.createLinearGradient(
-      cx + Math.cos(a0) * rin,
-      cy + Math.sin(a0) * rin,
-      cx + Math.cos(a1) * R,
-      cy + Math.sin(a1) * R,
-    );
-    if (gold) {
-      grad.addColorStop(0, '#8c6b22');
-      grad.addColorStop(0.4, '#f6e3ac');
-      grad.addColorStop(0.7, '#d9b25f');
-      grad.addColorStop(1, '#7d5f1c');
-    } else {
-      grad.addColorStop(0, '#7b848c');
-      grad.addColorStop(0.4, '#ffffff');
-      grad.addColorStop(0.7, '#cfd6dc');
-      grad.addColorStop(1, '#6d757d');
-    }
-    g.beginPath();
-    g.arc(cx, cy, R, a0, a1);
-    g.arc(cx, cy, rin, a1, a0, true);
-    g.closePath();
-    g.fillStyle = grad;
-    g.fill();
-  }
-  return canvasTexture(c, 8);
-}
-
-/* --- 유리 반사(글레어) 텍스처 ---------------------------------------------- */
-function makeGlareTexture() {
-  const S = 256;
-  const c = makeCanvas(S);
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, S, S);
-  g.save();
-  g.translate(S / 2, S / 2);
-  g.rotate(-0.6);
-  const grad = g.createLinearGradient(0, -S * 0.42, 0, S * 0.42);
-  grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.42, 'rgba(255,255,255,0.55)');
-  grad.addColorStop(0.52, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(0.62, 'rgba(255,255,255,0.35)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.beginPath();
-  g.ellipse(0, 0, S * 0.46, S * 0.30, 0, 0, Math.PI * 2);
-  g.fill();
-  g.restore();
-  return canvasTexture(c, 4);
-}
-
-/* --- 명판 텍스처 (책상 앞 모델 라벨) --------------------------------------- */
-function makePlaqueTexture(spec) {
-  const w = 512;
-  const h = 256;
+function makeRingTexture(seed) {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = 256;
+  c.height = 256;
   const g = c.getContext('2d');
-  const bg = g.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#0e2b24');
-  bg.addColorStop(1, '#071612');
+  const rnd = mulberry32((seed || 1) * 3571 + 5);
+  const bg = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+  bg.addColorStop(0, '#b48a4e');
+  bg.addColorStop(0.55, '#9a7440');
+  bg.addColorStop(0.86, '#6f4f2b');
+  bg.addColorStop(1, '#3f2e1c');
   g.fillStyle = bg;
-  g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(217,178,95,0.85)';
-  g.lineWidth = 6;
-  g.strokeRect(10, 10, w - 20, h - 20);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = '#f2dfae';
-  g.font = '700 54px Georgia, "Times New Roman", serif';
-  g.fillText('ROLEX', w / 2, h * 0.34);
-  g.fillStyle = '#e7e2d2';
-  g.font = '600 44px "Helvetica Neue", Arial, sans-serif';
-  g.fillText(spec.model, w / 2, h * 0.60);
-  g.fillStyle = 'rgba(217,178,95,0.9)';
-  g.font = '500 34px "Noto Sans KR", system-ui, sans-serif';
-  g.fillText(spec.nick, w / 2, h * 0.83);
-  const tex = canvasTexture(c, 8);
+  g.fillRect(0, 0, 256, 256);
+  for (let r = 12; r < 118; r += 5 + rnd() * 6) {
+    g.strokeStyle = `rgba(58,38,20,${0.14 + rnd() * 0.3})`;
+    g.lineWidth = 1 + rnd() * 1.5;
+    g.beginPath();
+    g.arc(128, 128, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    g.strokeStyle = 'rgba(28,18,10,0.55)';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(128 + Math.cos(a) * 20, 128 + Math.sin(a) * 20);
+    g.lineTo(128 + Math.cos(a + (rnd() - 0.5) * 0.3) * 118, 128 + Math.sin(a + (rnd() - 0.5) * 0.3) * 118);
+    g.stroke();
+  }
+  for (let i = 0; i < 10; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    const rad = 96 + rnd() * 26;
+    const x = 128 + Math.cos(a) * rad;
+    const y = 128 + Math.sin(a) * rad;
+    const r = 10 + rnd() * 16;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(88,128,54,${0.35 + rnd() * 0.3})`);
+    gr.addColorStop(1, 'rgba(88,128,54,0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-/* --- 워치 재질 ------------------------------------------------------------- */
-function makeWatchMaterials(env) {
-  const std = (color, metalness, roughness, extra) => {
-    const m = new THREE.MeshStandardMaterial({
-      color,
-      metalness,
-      roughness,
-      envMap: env,
-      envMapIntensity: 1.25,
-    });
-    if (extra) Object.assign(m, extra);
-    return m;
-  };
-  return {
-    steel: std(0xd9dee3, 1, 0.16),
-    steelBrushed: std(0xc2c9d0, 1, 0.36),
-    gold: std(0xd9b25f, 1, 0.15),
-    everose: std(0xc9895f, 1, 0.17),
-    platinum: std(0xd6dbe0, 1, 0.13),
-    caseBlack: std(0x101216, 0.85, 0.28),
-    lume: new THREE.MeshStandardMaterial({
-      color: 0xeef7ff,
-      emissive: 0xbcd8ff,
-      emissiveIntensity: 0.5,
-      roughness: 0.5,
-      metalness: 0,
-    }),
-    red: std(0xd93a34, 0.55, 0.28),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x14161a, metalness: 0.15, roughness: 0.78, envMap: env, envMapIntensity: 0.5 }),
-    leather: new THREE.MeshStandardMaterial({ color: 0x2a1a12, metalness: 0.1, roughness: 0.72, envMap: env, envMapIntensity: 0.45 }),
-    velvet: new THREE.MeshStandardMaterial({ color: 0x073229, metalness: 0.05, roughness: 0.92 }),
-    velvetTrim: new THREE.MeshStandardMaterial({ color: 0x0b4a3a, metalness: 0.08, roughness: 0.85 }),
-    crystal: new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0,
-      roughness: 0.02,
-      transparent: true,
-      opacity: 0.12,
-      clearcoat: 1,
-      clearcoatRoughness: 0.03,
-      envMap: env,
-      envMapIntensity: 1.8,
-      depthWrite: false,
-    }),
-  };
+let mossPatchTex = null;
+function getMossPatchTexture() {
+  if (mossPatchTex) return mossPatchTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(4242);
+  for (let i = 0; i < 150; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    const rad = Math.pow(rnd(), 0.7) * 112;
+    const x = 128 + Math.cos(a) * rad;
+    const y = 128 + Math.sin(a) * rad;
+    const r = 10 + rnd() * 20;
+    const green = rnd() < 0.5 ? '52,96,48' : rnd() < 0.5 ? '74,120,52' : '36,72,50';
+    const alpha = (1 - rad / 122) * (0.5 + rnd() * 0.4);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${green},${alpha})`);
+    gr.addColorStop(1, `rgba(${green},0)`);
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  mossPatchTex = new THREE.CanvasTexture(c);
+  mossPatchTex.colorSpace = THREE.SRGBColorSpace;
+  return mossPatchTex;
 }
 
-function watchMetal(name, M) {
-  return M[name] || M.steel;
+/* --- 종별 딱정벌레 사양 -----------------------------------------------------
+   앞줄(자동 AI 4명)이 주인공이다.
+   - pickle      헤라클레스 장수풍뎅이 : 검정 머리·흉부 + 황금빛 올리브/앰버 딱지날개(검은 반점) + 상하 2단 긴 뿔
+   - gemini      메탈리퍼 가위사슴벌레 : 길고 가는 가위 모양 큰턱 + 메탈릭 블루·퍼플·청동 광택
+   - groq        코카서스 장수풍뎅이 : 3갈래 굵은 뿔 + 메탈릭 에메랄드 그린 광택
+   - openrouter  두점박이사슴벌레 : 밝은 황갈색/오렌지골드 몸통 + 앞가슴등판 양옆 까만 점 2개 + 안쪽으로 굽은 큰턱
+   뒷줄(수동 AI)은 켜졌을 때만 보인다.
+   - gpt         기라파 톱사슴벌레 : 초장 톱니형 큰턱 + 칠흑 광택
+   - claude      무지개 사슴벌레 : 에메랄드·퍼플·골드 무지개빛 광택
+   - perplexity  네프튠 장수풍뎅이 : 검정 광택 + 길고 날렵한 뿔
+   - muse        엘라푸스 사슴벌레 : 길고 우아한 큰턱 + 황금갈색 광택
+   -------------------------------------------------------------------------- */
+const BEETLE_SPECS = {
+  pickle: {
+    species: '헤라클레스 장수풍뎅이',
+    kind: 'rhino',
+    hornType: 'hercules',
+    size: 1.05,
+    seed: 11,
+    stump: { h: 0.9, topR: 0.8, botR: 1.0 },
+    shell: {
+      head: { color: '#12140d', metalness: 0.28, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 0.08 },
+      pronotum: { color: '#17190f', metalness: 0.3, roughness: 0.2, clearcoat: 1, iridescence: 0.12, iridescenceIOR: 1.5, iridescenceThicknessRange: [220, 420], envMapIntensity: 0.95 },
+      elytra: { color: '#d09a24', metalness: 0.34, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.09, iridescence: 0.22, iridescenceIOR: 1.65, iridescenceThicknessRange: [220, 460], sheen: 0.22, sheenColor: '#ffe08e', envMapIntensity: 1.0 },
+      legs: { color: '#1a140c', metalness: 0.28, roughness: 0.34, clearcoat: 0.6 },
+      horn: { color: '#2b1b09', metalness: 0.24, roughness: 0.42, clearcoat: 0.55, sheen: 0.3, sheenColor: '#d99a3a', sheenRoughness: 0.6, envMapIntensity: 0.8 },
+      belly: { color: '#1a140d', metalness: 0.2, roughness: 0.55, clearcoat: 0.3 },
+    },
+    spots: { where: 'elytra', items: [[0.18, 0.12, 0.095], [0.5, -0.12, 0.09], [0.3, -0.38, 0.085], [0.58, -0.52, 0.07]] },
+  },
+  gemini: {
+    species: '메탈리퍼 가위사슴벌레',
+    kind: 'stag',
+    mandible: {
+      points: [[0.14, 0.58, 1.05], [0.44, 0.63, 1.36], [0.54, 0.64, 1.78], [0.38, 0.6, 2.14], [0.06, 0.55, 2.4]],
+      baseR: 0.066,
+      tipR: 0.012,
+      teeth: [{ t: 0.5, size: 0.11 }, { t: 0.68, size: 0.14 }, { t: 0.82, size: 0.12 }],
+    },
+    size: 1.02,
+    seed: 23,
+    shell: {
+      head: { color: '#16295e', metalness: 0.42, roughness: 0.2, clearcoat: 1, iridescence: 0.32, iridescenceIOR: 1.8, iridescenceThicknessRange: [220, 480], envMapIntensity: 1.0 },
+      pronotum: { color: '#1a3a8e', metalness: 0.45, roughness: 0.18, clearcoat: 1, iridescence: 0.42, iridescenceIOR: 1.9, iridescenceThicknessRange: [220, 520], envMapIntensity: 1.05 },
+      elytra: { color: '#1e429e', metalness: 0.48, roughness: 0.17, clearcoat: 1, clearcoatRoughness: 0.09, iridescence: 0.48, iridescenceIOR: 2.0, iridescenceThicknessRange: [240, 560], sheen: 0.15, sheenColor: '#b18cff', envMapIntensity: 1.1 },
+      legs: { color: '#141f48', metalness: 0.4, roughness: 0.26, clearcoat: 0.85, iridescence: 0.25, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 420] },
+      horn: { color: '#1a2a66', metalness: 0.45, roughness: 0.22, clearcoat: 1, iridescence: 0.35, iridescenceIOR: 1.8, iridescenceThicknessRange: [220, 480], envMapIntensity: 1.0 },
+      belly: { color: '#0d1530', metalness: 0.35, roughness: 0.45, clearcoat: 0.4 },
+    },
+  },
+  groq: {
+    species: '코카서스 장수풍뎅이',
+    kind: 'rhino',
+    hornType: 'caucasus',
+    size: 1.06,
+    seed: 37,
+    stump: { h: 0.92, topR: 0.82, botR: 1.02 },
+    shell: {
+      head: { color: '#0e3a2a', metalness: 0.38, roughness: 0.2, clearcoat: 1, iridescence: 0.3, iridescenceIOR: 1.7, iridescenceThicknessRange: [220, 460], envMapIntensity: 1.0 },
+      pronotum: { color: '#0f6a45', metalness: 0.42, roughness: 0.19, clearcoat: 1, iridescence: 0.42, iridescenceIOR: 1.85, iridescenceThicknessRange: [220, 500], envMapIntensity: 1.05 },
+      elytra: { color: '#118055', metalness: 0.45, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.09, iridescence: 0.5, iridescenceIOR: 1.95, iridescenceThicknessRange: [220, 540], sheen: 0.15, sheenColor: '#7dffd0', envMapIntensity: 1.1 },
+      legs: { color: '#0d3a2a', metalness: 0.36, roughness: 0.28, clearcoat: 0.8 },
+      horn: { color: '#0e5a3c', metalness: 0.4, roughness: 0.22, clearcoat: 1, iridescence: 0.4, iridescenceIOR: 1.85, iridescenceThicknessRange: [220, 480], envMapIntensity: 1.0 },
+      belly: { color: '#08241a', metalness: 0.35, roughness: 0.45, clearcoat: 0.4 },
+    },
+  },
+  openrouter: {
+    species: '두점박이사슴벌레',
+    kind: 'stag',
+    mandible: {
+      points: [[0.14, 0.58, 1.05], [0.42, 0.63, 1.3], [0.45, 0.62, 1.62], [0.27, 0.58, 1.88], [0.04, 0.55, 1.98]],
+      baseR: 0.082,
+      tipR: 0.015,
+      teeth: [{ t: 0.56, size: 0.12 }, { t: 0.78, size: 0.1 }],
+    },
+    size: 1.02,
+    seed: 51,
+    shell: {
+      head: { color: '#c2681a', metalness: 0.26, roughness: 0.24, clearcoat: 1, iridescence: 0.08, iridescenceThicknessRange: [220, 440] },
+      pronotum: { color: '#e39126', metalness: 0.3, roughness: 0.22, clearcoat: 1, iridescence: 0.1, sheen: 0.12, sheenColor: '#ffe2a0', envMapIntensity: 1.0 },
+      elytra: { color: '#e59c2c', metalness: 0.32, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.09, iridescence: 0.12, sheen: 0.15, sheenColor: '#ffeab0', envMapIntensity: 1.0 },
+      legs: { color: '#8a4a12', metalness: 0.28, roughness: 0.32, clearcoat: 0.75 },
+      horn: { color: '#241508', metalness: 0.3, roughness: 0.28, clearcoat: 1, envMapIntensity: 0.85 },
+      belly: { color: '#3a2410', metalness: 0.2, roughness: 0.55, clearcoat: 0.3 },
+    },
+    spots: { where: 'pronotum' },
+  },
+  gpt: {
+    species: '기라파 톱사슴벌레',
+    kind: 'stag',
+    mandible: {
+      points: [[0.14, 0.58, 1.05], [0.36, 0.64, 1.45], [0.45, 0.65, 2.0], [0.38, 0.63, 2.55], [0.1, 0.58, 2.98]],
+      baseR: 0.073,
+      tipR: 0.012,
+      teeth: [{ t: 0.4, size: 0.09 }, { t: 0.48, size: 0.1 }, { t: 0.56, size: 0.11 }, { t: 0.64, size: 0.12 }, { t: 0.72, size: 0.12 }, { t: 0.8, size: 0.11 }, { t: 0.88, size: 0.09 }],
+    },
+    size: 1.0,
+    seed: 67,
+    shell: {
+      head: { color: '#0d0c0b', metalness: 0.3, roughness: 0.18, clearcoat: 1 },
+      pronotum: { color: '#11100e', metalness: 0.32, roughness: 0.17, clearcoat: 1, iridescence: 0.06, envMapIntensity: 1.0 },
+      elytra: { color: '#13110f', metalness: 0.35, roughness: 0.16, clearcoat: 1, iridescence: 0.08, envMapIntensity: 1.05 },
+      legs: { color: '#0c0b0a', metalness: 0.3, roughness: 0.3, clearcoat: 0.85 },
+      horn: { color: '#100e0c', metalness: 0.35, roughness: 0.22, clearcoat: 1, envMapIntensity: 1.0 },
+      belly: { color: '#080706', metalness: 0.3, roughness: 0.5, clearcoat: 0.3 },
+    },
+  },
+  claude: {
+    species: '무지개 사슴벌레',
+    kind: 'stag',
+    rainbow: true,
+    mandible: {
+      points: [[0.14, 0.58, 1.05], [0.4, 0.63, 1.38], [0.46, 0.62, 1.76], [0.3, 0.58, 2.06], [0.06, 0.55, 2.2]],
+      baseR: 0.078,
+      tipR: 0.014,
+      teeth: [{ t: 0.5, size: 0.11 }, { t: 0.68, size: 0.13 }, { t: 0.84, size: 0.1 }],
+    },
+    size: 1.0,
+    seed: 79,
+    shell: {
+      head: { color: '#e8e2d2', vertexColors: true, metalness: 0.34, roughness: 0.2, clearcoat: 1, iridescence: 0.3, iridescenceIOR: 1.8, iridescenceThicknessRange: [240, 520], envMapIntensity: 1.0 },
+      pronotum: { color: '#e9e4d4', vertexColors: true, metalness: 0.36, roughness: 0.19, clearcoat: 1, iridescence: 0.32, iridescenceIOR: 1.8, iridescenceThicknessRange: [240, 520], envMapIntensity: 1.0 },
+      elytra: { color: '#ffffff', vertexColors: true, metalness: 0.36, roughness: 0.19, clearcoat: 1, clearcoatRoughness: 0.09, iridescence: 0.38, iridescenceIOR: 1.9, iridescenceThicknessRange: [250, 560], sheen: 0.15, sheenColor: '#ffe3a0', envMapIntensity: 1.0 },
+      legs: { color: '#c9a13e', metalness: 0.48, roughness: 0.26, clearcoat: 0.85 },
+      horn: { color: '#c9a445', metalness: 0.48, roughness: 0.24, clearcoat: 1, iridescence: 0.3, iridescenceIOR: 1.85, iridescenceThicknessRange: [220, 480], envMapIntensity: 0.95 },
+      belly: { color: '#2b2a22', metalness: 0.35, roughness: 0.45, clearcoat: 0.4 },
+    },
+  },
+  perplexity: {
+    species: '네프튠 장수풍뎅이',
+    kind: 'rhino',
+    hornType: 'neptunus',
+    size: 1.03,
+    seed: 89,
+    shell: {
+      head: { color: '#0f1419', metalness: 0.36, roughness: 0.2, clearcoat: 1, iridescence: 0.2, iridescenceIOR: 1.8, iridescenceThicknessRange: [240, 460], envMapIntensity: 1.05 },
+      pronotum: { color: '#121920', metalness: 0.38, roughness: 0.19, clearcoat: 1, iridescence: 0.24, iridescenceIOR: 1.8, iridescenceThicknessRange: [240, 480], envMapIntensity: 1.05 },
+      elytra: { color: '#141c24', metalness: 0.4, roughness: 0.18, clearcoat: 1, iridescence: 0.28, iridescenceIOR: 1.9, iridescenceThicknessRange: [250, 500], sheen: 0.2, sheenColor: '#7dd3fc', envMapIntensity: 1.1 },
+      legs: { color: '#0c1014', metalness: 0.32, roughness: 0.3, clearcoat: 0.85 },
+      horn: { color: '#10161c', metalness: 0.36, roughness: 0.22, clearcoat: 1, iridescence: 0.22, iridescenceIOR: 1.8, iridescenceThicknessRange: [240, 460], envMapIntensity: 1.05 },
+      belly: { color: '#070808', metalness: 0.3, roughness: 0.5, clearcoat: 0.3 },
+    },
+  },
+  muse: {
+    species: '엘라푸스 사슴벌레',
+    kind: 'stag',
+    mandible: {
+      points: [[0.14, 0.58, 1.05], [0.38, 0.64, 1.42], [0.47, 0.65, 1.9], [0.34, 0.6, 2.32], [0.06, 0.56, 2.52]],
+      baseR: 0.072,
+      tipR: 0.012,
+      teeth: [{ t: 0.45, size: 0.09 }, { t: 0.6, size: 0.11 }, { t: 0.74, size: 0.12 }, { t: 0.86, size: 0.09 }],
+    },
+    size: 1.0,
+    seed: 97,
+    shell: {
+      head: { color: '#8a5518', metalness: 0.34, roughness: 0.2, clearcoat: 1, iridescence: 0.15, iridescenceIOR: 1.75, iridescenceThicknessRange: [220, 460], envMapIntensity: 1.0 },
+      pronotum: { color: '#996020', metalness: 0.36, roughness: 0.19, clearcoat: 1, iridescence: 0.18, iridescenceIOR: 1.8, iridescenceThicknessRange: [220, 480], envMapIntensity: 1.0 },
+      elytra: { color: '#a36a22', metalness: 0.38, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.09, iridescence: 0.2, iridescenceIOR: 1.85, iridescenceThicknessRange: [230, 500], sheen: 0.15, sheenColor: '#ffe2a0', envMapIntensity: 1.05 },
+      legs: { color: '#4a2c0e', metalness: 0.32, roughness: 0.3, clearcoat: 0.85 },
+      horn: { color: '#2a1808', metalness: 0.32, roughness: 0.24, clearcoat: 1, envMapIntensity: 0.9 },
+      belly: { color: '#2c1d0e', metalness: 0.3, roughness: 0.5, clearcoat: 0.3 },
+    },
+  },
+};
+
+const BEETLE_SPEC_DEFAULT = {
+  species: '에메랄드 장수풍뎅이',
+  kind: 'rhino',
+  hornType: 'generic',
+  size: 1.0,
+  seed: 131,
+  shell: {
+    head: { color: '#16382a', metalness: 0.3, roughness: 0.2, clearcoat: 1 },
+    pronotum: { color: '#1a5a3c', metalness: 0.34, roughness: 0.19, clearcoat: 1, iridescence: 0.3, iridescenceIOR: 1.7, iridescenceThicknessRange: [220, 480], envMapIntensity: 1.0 },
+    elytra: { color: '#d29a2c', metalness: 0.36, roughness: 0.19, clearcoat: 1, iridescence: 0.32, iridescenceIOR: 1.75, iridescenceThicknessRange: [220, 500], sheen: 0.15, sheenColor: '#ffe6a4', envMapIntensity: 1.05 },
+    legs: { color: '#1b3a26', metalness: 0.32, roughness: 0.3, clearcoat: 0.8 },
+    horn: { color: '#1a4a32', metalness: 0.34, roughness: 0.24, clearcoat: 1, iridescence: 0.22, envMapIntensity: 0.95 },
+    belly: { color: '#122018', metalness: 0.25, roughness: 0.55, clearcoat: 0.3 },
+  },
+};
+
+function beetleSpecFor(member) {
+  return (member && BEETLE_SPECS[member.id]) || BEETLE_SPEC_DEFAULT;
 }
 
-/* --- 손 (바늘) ------------------------------------------------------------- */
-function makeHandMesh(len, width, thick, mat, lumeMat, lumeLenRatio) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(width, len, thick), mat);
-  body.position.y = len / 2;
-  g.add(body);
-  if (lumeMat) {
-    const lume = new THREE.Mesh(
-      new THREE.BoxGeometry(width * 0.55, len * (lumeLenRatio || 0.62), thick * 0.6),
-      lumeMat,
+/* --- 껍질 재질 · 지오메트리 도우미 ------------------------------------------ */
+function beetleMat(opts, env) {
+  const o = opts || {};
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(o.color || '#241a10'),
+    metalness: o.metalness === undefined ? 0.45 : o.metalness,
+    roughness: o.roughness === undefined ? 0.22 : o.roughness,
+    clearcoat: o.clearcoat === undefined ? 1 : o.clearcoat,
+    clearcoatRoughness: o.clearcoatRoughness === undefined ? 0.1 : o.clearcoatRoughness,
+    reflectivity: 0.55,
+    envMap: env || null,
+    envMapIntensity: o.envMapIntensity === undefined ? 0.95 : o.envMapIntensity,
+    vertexColors: Boolean(o.vertexColors),
+  });
+  if (o.iridescence !== undefined) mat.iridescence = o.iridescence;
+  if (o.iridescenceIOR !== undefined) mat.iridescenceIOR = o.iridescenceIOR;
+  if (o.iridescenceThicknessRange) mat.iridescenceThicknessRange = o.iridescenceThicknessRange;
+  if (o.sheen !== undefined && o.sheen > 0) {
+    mat.sheen = o.sheen;
+    mat.sheenColor = new THREE.Color(o.sheenColor || '#ffffff');
+    mat.sheenRoughness = o.sheenRoughness === undefined ? 0.45 : o.sheenRoughness;
+  }
+  return mat;
+}
+
+/* 뿔 · 큰턱 · 다리의 곡선을 따라 굵기가 가늘어지는 관을 만든다 */
+function taperedTubeGeometry(points, r0, r1, options) {
+  const o = options || {};
+  const curve = new THREE.CatmullRomCurve3(
+    points.map((p) => (p.isVector3 ? p.clone() : new THREE.Vector3(p[0], p[1], p[2]))),
+    false,
+    'catmullrom',
+    0.5,
+  );
+  const segments = o.segments || 26;
+  const radial = o.radial || 10;
+  const frames = curve.computeFrenetFrames(segments, false);
+  const pos = [];
+  const nor = [];
+  const uv = [];
+  const idx = [];
+  const power = o.taperPower === undefined ? 1.1 : o.taperPower;
+  const bulge = o.bulge || 0;
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+    let r = r0 + (r1 - r0) * Math.pow(t, power);
+    if (bulge) r *= 1 + bulge * Math.sin(Math.PI * t);
+    for (let j = 0; j <= radial; j += 1) {
+      const a = (j / radial) * Math.PI * 2;
+      const sin = Math.sin(a);
+      const cos = Math.cos(a);
+      const nx = N.x * cos + B.x * sin;
+      const ny = N.y * cos + B.y * sin;
+      const nz = N.z * cos + B.z * sin;
+      pos.push(p.x + nx * r, p.y + ny * r, p.z + nz * r);
+      nor.push(nx, ny, nz);
+      uv.push(t, j / radial);
+    }
+  }
+  for (let i = 0; i < segments; i += 1) {
+    for (let j = 0; j < radial; j += 1) {
+      const a = i * (radial + 1) + j;
+      const b = a + radial + 1;
+      const c = b + 1;
+      const d = a + 1;
+      idx.push(a, d, b, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(idx);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.userData.curve = curve;
+  return geo;
+}
+
+function tubeMesh(points, r0, r1, mat, options) {
+  return new THREE.Mesh(taperedTubeGeometry(points, r0, r1, options), mat);
+}
+
+/* 무지개 사슴벌레 — 에메랄드 → 청록 → 퍼플 → 골드 그라데이션 정점 색 */
+function applyRainbowColors(geo) {
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const stops = [
+    new THREE.Color('#12a86f'),
+    new THREE.Color('#2384e8'),
+    new THREE.Color('#8a3ff0'),
+    new THREE.Color('#f0b02e'),
+    new THREE.Color('#16a56c'),
+  ];
+  for (let i = 0; i < pos.count; i += 1) {
+    const z = pos.getZ(i);
+    const x = pos.getX(i);
+    const t = THREE.MathUtils.clamp((z * 0.9 + x * 0.35 + 1) / 2, 0, 1);
+    const f = t * (stops.length - 1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(stops.length - 1, i0 + 1);
+    const c = stops[i0].clone().lerp(stops[i1], f - i0);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+/* --- 딱정벌레 한 마리 조립 -------------------------------------------------- */
+function buildBeetle(member, spec, env) {
+  const root = new THREE.Group();
+  root.name = `beetle-${member.id}`;
+  const isStag = spec.kind === 'stag';
+
+  const mats = {
+    head: beetleMat(spec.shell.head, env),
+    pronotum: beetleMat(spec.shell.pronotum, env),
+    elytra: beetleMat(spec.shell.elytra, env),
+    legs: beetleMat(spec.shell.legs, env),
+    horn: beetleMat(spec.shell.horn, env),
+    belly: beetleMat(spec.shell.belly || { color: '#17120c', metalness: 0.2, roughness: 0.55, clearcoat: 0.3 }, env),
+    eye: new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.34, metalness: 0.05, envMap: env || null, envMapIntensity: 0.25 }),
+    spot: beetleMat({ color: '#0a0705', metalness: 0.3, roughness: 0.28, clearcoat: 1 }, env),
+  };
+
+  const body = new THREE.Group();
+  body.name = 'beetle-body';
+  root.add(body);
+
+  // 1) 배 밑면
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mats.belly);
+  belly.scale.set(0.42, 0.26, 0.86);
+  belly.position.set(0, 0.38, -0.1);
+  body.add(belly);
+
+  // 2) 딱지날개 — 좌우 두 장을 살짝 겹쳐 가운데 날개 이음매를 남긴다
+  for (const cx of [-0.225, 0.225]) {
+    const elyGeo = new THREE.SphereGeometry(1, 30, 22);
+    if (spec.rainbow) applyRainbowColors(elyGeo);
+    const ely = new THREE.Mesh(elyGeo, mats.elytra);
+    ely.scale.set(0.3, 0.42, 0.84);
+    ely.position.set(cx, 0.52, -0.3);
+    body.add(ely);
+  }
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.03, 0.06, 1.62),
+    new THREE.MeshStandardMaterial({ color: 0x0a0705, roughness: 0.75, metalness: 0.2 }),
+  );
+  seam.position.set(0, 0.79, -0.3);
+  body.add(seam);
+
+  // 3) 앞가슴등판(흉부)
+  const pronotumGeo = new THREE.SphereGeometry(1, 32, 24);
+  if (spec.rainbow) applyRainbowColors(pronotumGeo);
+  const pronotum = new THREE.Mesh(pronotumGeo, mats.pronotum);
+  pronotum.scale.set(0.56, 0.37, 0.44);
+  pronotum.position.set(0, 0.58, 0.3);
+  body.add(pronotum);
+
+  // 작은방패판 (날개 사이 앞쪽의 삼각 조각)
+  const scutGeo = new THREE.SphereGeometry(1, 18, 12);
+  if (spec.rainbow) applyRainbowColors(scutGeo);
+  const scutellum = new THREE.Mesh(scutGeo, spec.rainbow ? mats.pronotum : mats.spot);
+  scutellum.scale.set(0.075, 0.03, 0.1);
+  scutellum.position.set(0, 0.875, 0.5);
+  body.add(scutellum);
+
+  // 4) 무늬 — 딱지날개 검은 반점(헤라클레스) / 앞가슴등판 양옆 까만 점 2개(두점박이)
+  if (spec.spots && spec.spots.where === 'elytra') {
+    for (const side of [-1, 1]) {
+      for (const [u, v, r] of spec.spots.items) {
+        const w = Math.sqrt(Math.max(0.04, 1 - u * u - v * v));
+        const spot = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), mats.spot);
+        spot.scale.set(r, r * 0.42, r * 1.2);
+        spot.position.set(side * (0.225 + u * 0.3), 0.52 + w * 0.42 - r * 0.06, -0.3 + v * 0.84);
+        spot.rotation.set(v * 0.5, 0, -side * (0.25 + u * 0.45));
+        body.add(spot);
+      }
+    }
+  } else if (spec.spots && spec.spots.where === 'pronotum') {
+    for (const side of [-1, 1]) {
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), mats.spot);
+      spot.scale.set(0.12, 0.052, 0.105);
+      spot.position.set(side * 0.275, 0.9, 0.335);
+      spot.rotation.set(0.1, 0, -side * 0.5);
+      body.add(spot);
+    }
+  }
+
+  // 5) 머리 — 목 피벗에 매달아 끄덕이게
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.55, 0.62);
+  body.add(headGroup);
+
+  const headGeo = new THREE.SphereGeometry(1, 26, 18);
+  if (spec.rainbow) applyRainbowColors(headGeo);
+  const head = new THREE.Mesh(headGeo, mats.head);
+  head.scale.set(isStag ? 0.34 : 0.29, isStag ? 0.23 : 0.24, 0.28);
+  head.position.set(0, 0.02, 0.24);
+  headGroup.add(head);
+
+  const faceGeo = new THREE.SphereGeometry(1, 18, 12);
+  if (spec.rainbow) applyRainbowColors(faceGeo);
+  const face = new THREE.Mesh(faceGeo, mats.head);
+  face.scale.set(isStag ? 0.26 : 0.2, 0.1, 0.13);
+  face.position.set(0, 0.0, 0.47);
+  headGroup.add(face);
+
+  // 6) 겹눈
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.066, 16, 12), mats.eye);
+    eye.position.set(side * (isStag ? 0.3 : 0.25), 0.09, 0.3);
+    headGroup.add(eye);
+  }
+
+  // 7) 더듬이 (팔꿈치형 + 부챗살 끝)
+  const antennae = [];
+  for (const side of [-1, 1]) {
+    const ant = new THREE.Group();
+    ant.position.set(side * (isStag ? 0.29 : 0.21), 0.08, 0.34);
+    ant.add(
+      tubeMesh(
+        [[0, 0, 0], [side * 0.2, 0.05, 0.06], [side * 0.34, 0.14, 0.2]],
+        0.028,
+        0.018,
+        mats.legs,
+        { segments: 12, radial: 7 },
+      ),
     );
-    lume.position.set(0, len * 0.52, thick * 0.55);
-    g.add(lume);
+    for (let k = 0; k < 3; k += 1) {
+      const club = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mats.legs);
+      club.scale.set(0.078, 0.022, 0.05);
+      club.position.set(side * (0.36 + k * 0.012), 0.155 + k * 0.038, 0.24 + k * 0.04);
+      club.rotation.set(-0.5 + k * 0.45, side * 0.35, side * -0.25);
+      ant.add(club);
+    }
+    headGroup.add(ant);
+    antennae.push(ant);
   }
-  // 중심 축
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.55, width * 0.55, thick * 1.6, 16), mat);
-  hub.rotation.x = Math.PI / 2;
-  g.add(hub);
-  return g;
-}
 
-function makeMercedesTip(len, width, thick, mat, lumeMat) {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(width * 1.15, thick * 0.55, 8, 24), mat);
-  ring.position.set(0, len * 0.78, thick * 0.6);
-  g.add(ring);
-  const inner = new THREE.Mesh(new THREE.CircleGeometry(width * 0.95, 20), lumeMat);
-  inner.position.set(0, len * 0.78, thick * 0.62);
-  g.add(inner);
-  for (let i = 0; i < 3; i += 1) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(width * 0.22, width * 1.9, thick * 1.1), mat);
-    spoke.position.set(0, len * 0.78, thick * 0.9);
-    spoke.rotation.z = (i / 3) * Math.PI;
-    g.add(spoke);
-  }
-  return g;
-}
-
-/* --- 브레이슬릿 ------------------------------------------------------------ */
-function buildBracelet(spec, M) {
-  const g = new THREE.Group();
-  const kind = spec.bracelet;
-  const rows = 8;
-
-  const pathPoint = (t, dir) => {
-    const y = 0.098 + 0.132 * Math.sin((t * Math.PI) / 2);
-    const z = 0.020 - 0.098 * (1 - Math.cos((t * Math.PI) / 2));
-    return new THREE.Vector3(0, y * dir, z);
-  };
-
-  const centerMat = watchMetal(spec.linkMain, M);
-  const sideMat = watchMetal(spec.linkSide, M);
-
-  for (const dir of [1, -1]) {
-    for (let i = 0; i < rows; i += 1) {
-      const t0 = i / rows;
-      const t1 = (i + 1) / rows;
-      const p0 = pathPoint(t0, dir);
-      const p1 = pathPoint(t1, dir);
-      const mid = p0.clone().add(p1).multiplyScalar(0.5);
-      const dirVec = p1.clone().sub(p0);
-      const segLen = dirVec.length();
-      const taper = 1 - (i / rows) * 0.24;
-      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirVec.clone().normalize());
-
-      if (kind === 'oysterflex') {
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.066 * taper, segLen * 1.02, 0.014), M.rubber);
-        pad.position.copy(mid);
-        pad.quaternion.copy(quat);
-        g.add(pad);
-        if (i === 0) {
-          const end = new THREE.Mesh(new THREE.BoxGeometry(0.062, segLen * 0.9, 0.016), centerMat);
-          end.position.copy(mid);
-          end.quaternion.copy(quat);
-          g.add(end);
-        }
-      } else if (kind === 'leather') {
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.064 * taper, segLen * 1.02, 0.012), M.leather);
-        pad.position.copy(mid);
-        pad.quaternion.copy(quat);
-        g.add(pad);
-        const stitch = new THREE.Mesh(new THREE.BoxGeometry(0.004, segLen * 0.94, 0.013), sideMat);
-        for (const sx of [-0.024 * taper, 0.024 * taper]) {
-          const s = stitch.clone();
-          s.position.copy(mid).add(new THREE.Vector3(sx, 0, 0.001));
-          s.quaternion.copy(quat);
-          g.add(s);
-        }
-      } else if (kind === 'jubilee') {
-        const cols = [
-          { w: 0.024, x: -0.029, mat: sideMat },
-          { w: 0.016, x: -0.008, mat: centerMat },
-          { w: 0.018, x: 0.008, mat: centerMat },
-          { w: 0.024, x: 0.029, mat: sideMat },
-        ];
-        for (const col of cols) {
-          const link = new THREE.Mesh(new THREE.BoxGeometry(col.w * taper, segLen * 0.82, 0.013), col.mat);
-          link.position.copy(mid).add(new THREE.Vector3(col.x * taper, 0, 0));
-          link.quaternion.copy(quat);
-          g.add(link);
-        }
-      } else if (kind === 'president') {
-        // 프레지던트: 가운데 세 줄은 반원형으로 둥글고 양끝은 납작한 5열 링크
-        const cols = [
-          { w: 0.019, x: -0.029, mat: sideMat },
-          { w: 0.012, x: -0.013, mat: centerMat },
-          { w: 0.015, x: 0, mat: centerMat },
-          { w: 0.012, x: 0.013, mat: centerMat },
-          { w: 0.019, x: 0.029, mat: sideMat },
-        ];
-        for (const col of cols) {
-          const link = new THREE.Mesh(new THREE.BoxGeometry(col.w * taper, segLen * 0.84, 0.012), col.mat);
-          link.position.copy(mid).add(new THREE.Vector3(col.x * taper, 0, 0));
-          link.quaternion.copy(quat);
-          g.add(link);
-        }
-      } else {
-        // 오이스터: 가운데 넓은 링크 + 양쪽 좁은 링크
-        const centerW = 0.036 * taper;
-        const sideW = 0.022 * taper;
-        const center = new THREE.Mesh(new THREE.BoxGeometry(centerW, segLen * 0.86, 0.014), centerMat);
-        center.position.copy(mid);
-        center.quaternion.copy(quat);
-        g.add(center);
-        for (const sx of [-1, 1]) {
-          const side = new THREE.Mesh(new THREE.BoxGeometry(sideW, segLen * 0.86, 0.012), sideMat);
-          side.position.copy(mid).add(new THREE.Vector3(sx * (centerW / 2 + sideW / 2 + 0.001), 0, 0));
-          side.quaternion.copy(quat);
-          g.add(side);
-        }
+  // 8) 다리 여섯 개 — 그루터기 위를 움켜쥔다
+  const legDefs = [
+    { z: 0.34, kz: 0.16, fz: 0.3, hipX: 0.36, kneeX: 0.72, footX: 0.84, lift: 0.0 },
+    { z: -0.04, kz: 0.03, fz: 0.05, hipX: 0.42, kneeX: 0.82, footX: 0.92, lift: 0.04 },
+    { z: -0.44, kz: -0.22, fz: -0.26, hipX: 0.4, kneeX: 0.78, footX: 0.88, lift: 0.0 },
+  ];
+  for (const def of legDefs) {
+    for (const side of [-1, 1]) {
+      const hip = [side * def.hipX, 0.4, def.z];
+      const knee = [side * def.kneeX, 0.54 + def.lift, def.kz];
+      const ankle = [side * (def.footX - 0.04), 0.13, def.fz];
+      const foot = [side * def.footX, 0.012, def.fz + (def.z > 0 ? 0.1 : -0.05)];
+      body.add(
+        tubeMesh([hip, [side * (def.hipX + 0.12), 0.42, (def.z + def.kz) / 2], knee], 0.068, 0.05, mats.legs, { segments: 10, radial: 7 }),
+        tubeMesh([knee, [side * (def.footX - 0.02), 0.34, (def.kz + def.fz) / 2], ankle], 0.05, 0.032, mats.legs, { segments: 10, radial: 7 }),
+        tubeMesh([ankle, foot], 0.03, 0.012, mats.legs, { segments: 6, radial: 6 }),
+      );
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), mats.legs);
+      joint.position.set(knee[0], knee[1], knee[2]);
+      body.add(joint);
+      for (const dz of [-0.045, 0.045]) {
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.085, 6), mats.legs);
+        claw.position.set(foot[0] + side * 0.02, 0.02, foot[2] + dz);
+        claw.rotation.x = dz > 0 ? 1.0 : -1.0;
+        body.add(claw);
       }
     }
   }
-  return g;
+
+  // 9) 사슴벌레 큰턱 — 머리 앞에서 좌우 한 쌍, 안쪽으로 톱니
+  const mandibles = [];
+  if (spec.mandible) {
+    const md = spec.mandible;
+    for (const side of [-1, 1]) {
+      const pts = md.points.map(([x, y, z]) => [x * side, y, z]);
+      const base = pts[0];
+      const localPts = pts.map(([x, y, z]) => [x - base[0], y - base[1], z - base[2]]);
+      const holder = new THREE.Group();
+      holder.position.set(base[0], base[1] - 0.55, base[2] - 0.62);
+      const geo = taperedTubeGeometry(localPts, md.baseR, md.tipR, { segments: 32, radial: 10, taperPower: 1.12 });
+      holder.add(new THREE.Mesh(geo, mats.horn));
+      const curve = geo.userData.curve;
+      for (const tooth of md.teeth || []) {
+        const p = curve.getPointAt(tooth.t);
+        const size = tooth.size || 0.12;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(size * 0.42, size, 8), mats.horn);
+        cone.position.set(p.x - side * size * 0.2, p.y + 0.005, p.z - 0.01);
+        cone.rotation.z = side * (Math.PI / 2);
+        holder.add(cone);
+      }
+      const tipP = localPts[localPts.length - 1];
+      const tipBall = new THREE.Mesh(new THREE.SphereGeometry(md.tipR * 2.2, 10, 8), mats.horn);
+      tipBall.position.set(tipP[0], tipP[1], tipP[2]);
+      holder.add(tipBall);
+      headGroup.add(holder);
+      mandibles.push({ side, group: holder });
+    }
+  }
+
+  // 10) 장수풍뎅이 뿔 — 종마다 다른 뿔 구성
+  if (spec.hornType) {
+    const hornMat = mats.horn;
+    const addHorn = (parent, pts, r0, r1, opts, offset) => {
+      const b = offset || [0, 0, 0];
+      const local = pts.map(([x, y, z]) => [x - b[0], y - b[1], z - b[2]]);
+      const geo = taperedTubeGeometry(local, r0, r1, { segments: 30, radial: 12, taperPower: 1.25, ...(opts || {}) });
+      parent.add(new THREE.Mesh(geo, hornMat));
+      return geo.userData.curve;
+    };
+    const addTeeth = (parent, curve, teeth) => {
+      for (const tooth of teeth) {
+        const p = curve.getPointAt(tooth.t);
+        const size = tooth.size || 0.15;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(size * 0.42, size, 8), hornMat);
+        const dir = new THREE.Vector3(tooth.dir[0], tooth.dir[1], tooth.dir[2]).normalize();
+        cone.position.set(p.x + dir.x * size * 0.22, p.y + dir.y * size * 0.22, p.z + dir.z * size * 0.22);
+        cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        parent.add(cone);
+      }
+    };
+    const headOffset = [0, 0.55, 0.62];
+    if (spec.hornType === 'hercules') {
+      // 위쪽 가슴뿔 — 앞으로 길게 뻗어 끝이 살짝 아래로 굽는다
+      const upCurve = addHorn(body, [[0, 0.86, 0.3], [0, 1.2, 0.64], [0, 1.44, 1.18], [0, 1.4, 1.74], [0, 1.14, 2.14]], 0.145, 0.034, { bulge: 0.05 });
+      addTeeth(body, upCurve, [
+        { t: 0.62, size: 0.14, dir: [0, -1, 0.15] },
+        { t: 0.74, size: 0.14, dir: [0, -1, 0.25] },
+        { t: 0.85, size: 0.12, dir: [0, -1, 0.35] },
+      ]);
+      // 아래쪽 머리뿔 — 위로 굽어 올라가 위 뿔과 집게를 이룬다
+      const lowCurve = addHorn(headGroup, [[0, 0.58, 1.0], [0, 0.68, 1.32], [0, 0.85, 1.66], [0, 1.06, 1.93]], 0.11, 0.028, {}, headOffset);
+      addTeeth(headGroup, lowCurve, [
+        { t: 0.52, size: 0.11, dir: [0, 1, 0.2] },
+        { t: 0.7, size: 0.11, dir: [0, 1, 0.25] },
+        { t: 0.84, size: 0.09, dir: [0, 1, 0.3] },
+      ]);
+    } else if (spec.hornType === 'caucasus') {
+      // 가슴 양옆의 굵은 두 뿔 + 머리의 세 번째 뿔 = 3갈래
+      for (const side of [-1, 1]) {
+        const curve = addHorn(
+          body,
+          [[side * 0.26, 0.82, 0.34], [side * 0.42, 1.12, 0.72], [side * 0.5, 1.36, 1.18], [side * 0.42, 1.48, 1.62], [side * 0.26, 1.5, 1.92]],
+          0.14,
+          0.032,
+          { bulge: 0.04 },
+        );
+        addTeeth(body, curve, [{ t: 0.78, size: 0.12, dir: [-side * 0.65, -0.75, 0.1] }]);
+      }
+      const midCurve = addHorn(headGroup, [[0, 0.6, 0.98], [0, 0.96, 1.24], [0, 1.24, 1.54], [0, 1.4, 1.88]], 0.135, 0.034, { bulge: 0.03 }, headOffset);
+      addTeeth(headGroup, midCurve, [{ t: 0.72, size: 0.11, dir: [0, 0.25, 1] }]);
+    } else if (spec.hornType === 'neptunus') {
+      const upCurve = addHorn(body, [[0, 0.86, 0.32], [0, 1.15, 0.66], [0, 1.34, 1.18], [0, 1.36, 1.72], [0, 1.2, 2.22], [0, 0.98, 2.55]], 0.12, 0.022, { bulge: 0.04 });
+      addTeeth(body, upCurve, [
+        { t: 0.66, size: 0.12, dir: [0, -1, 0.2] },
+        { t: 0.78, size: 0.11, dir: [0, -1, 0.3] },
+        { t: 0.88, size: 0.1, dir: [0, -1, 0.35] },
+      ]);
+      const lowCurve = addHorn(headGroup, [[0, 0.58, 1.0], [0, 0.7, 1.36], [0, 0.88, 1.74], [0, 1.04, 2.02], [0, 1.14, 2.22]], 0.1, 0.02, {}, headOffset);
+      addTeeth(headGroup, lowCurve, [
+        { t: 0.55, size: 0.1, dir: [0, 1, 0.2] },
+        { t: 0.72, size: 0.09, dir: [0, 1, 0.25] },
+        { t: 0.86, size: 0.08, dir: [0, 1, 0.3] },
+      ]);
+    } else {
+      // generic — 커스텀 AI용 무난한 장수풍뎅이 뿔
+      const upCurve = addHorn(body, [[0, 0.86, 0.32], [0, 1.1, 0.64], [0, 1.25, 1.06], [0, 1.17, 1.46]], 0.125, 0.03);
+      addTeeth(body, upCurve, [{ t: 0.7, size: 0.1, dir: [0, -1, 0.2] }]);
+      const lowCurve = addHorn(headGroup, [[0, 0.58, 1.0], [0, 0.7, 1.3], [0, 0.88, 1.56], [0, 0.99, 1.72]], 0.095, 0.025, {}, headOffset);
+      addTeeth(headGroup, lowCurve, [{ t: 0.65, size: 0.08, dir: [0, 1, 0.25] }]);
+    }
+  }
+
+  return { root, body, headGroup, antennae, mandibles };
 }
 
-/* --- 워치 본체 ------------------------------------------------------------- */
-function buildRolexWatch(spec, M, env) {
-  const root = new THREE.Group();
-  const R = WATCH_CASE_R;
-  const caseMat = watchMetal(spec.caseMetal, M);
-  const textures = [];
-
-  // 케이스 미들
-  const mid = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.955, 0.034, 64), caseMat);
-  mid.rotation.x = Math.PI / 2;
-  root.add(mid);
-  // 케이스백
-  const back = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.9, R * 0.72, 0.016, 48), caseMat);
-  back.rotation.x = Math.PI / 2;
-  back.position.z = -0.021;
-  root.add(back);
-  // 러그 4개
-  for (const sy of [-1, 1]) {
-    for (const sx of [-1, 1]) {
-      const lug = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.03, 0.022), caseMat);
-      lug.position.set(sx * 0.030, sy * R * 0.93, 0.0);
-      root.add(lug);
-    }
-  }
-  // 크라운 + 크라운 가드
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.014, 20), caseMat);
-  crown.rotation.z = Math.PI / 2;
-  crown.position.set(R + 0.004, 0, 0);
-  root.add(crown);
-  const crownFace = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0028, 8, 20), caseMat);
-  crownFace.rotation.y = Math.PI / 2;
-  crownFace.position.set(R + 0.0115, 0, 0);
-  root.add(crownFace);
-  if (spec.crownGuards) {
-    for (const sy of [-1, 1]) {
-      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.015, 0.026), caseMat);
-      guard.position.set(R - 0.004, sy * 0.020, 0);
-      root.add(guard);
-    }
-  }
-  // 크로노그래프 버튼 (데이토나)
-  if (spec.chrono) {
-    for (const ang of [-0.62, 0.62]) {
-      const pusher = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.018, 14), caseMat);
-      pusher.rotation.z = Math.PI / 2;
-      pusher.position.set(Math.cos(ang) * (R + 0.006), Math.sin(ang) * (R + 0.006), 0);
-      root.add(pusher);
-    }
-  }
-
-  // 다이얼
-  const dialTex = makeRolexDial(spec);
-  textures.push(dialTex);
-  const dial = new THREE.Mesh(
-    new THREE.CircleGeometry(R * 0.855, 96),
-    new THREE.MeshStandardMaterial({
-      map: dialTex,
-      metalness: spec.dial.style === 'sunburst' ? 0.32 : 0.12,
-      roughness: spec.dial.style === 'sunburst' ? 0.40 : 0.52,
-      envMap: env,
-      envMapIntensity: 0.55,
-    }),
-  );
-  dial.position.z = 0.0175;
-  root.add(dial);
-
-  // 베젤
-  const bezel = new THREE.Group();
-  bezel.position.z = 0.019;
-  const insertTex = spec.bezel === 'fluted' || spec.bezel === 'fluted_gold' ? null : makeBezelInsert(spec);
-  if (insertTex) {
-    textures.push(insertTex);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(R * 0.80, R * 1.0, 144, 1),
-      new THREE.MeshStandardMaterial({
-        map: insertTex,
-        metalness: 0.18,
-        roughness: 0.22,
-        envMap: env,
-        envMapIntensity: 1.15,
-        side: THREE.DoubleSide,
-      }),
-    );
-    ring.position.z = 0.001;
-    bezel.add(ring);
-  } else {
-    const flutedTex = makeFlutedTexture(spec);
-    textures.push(flutedTex);
-    const fluted = new THREE.Mesh(
-      new THREE.RingGeometry(R * 0.755, R * 1.02, 144, 1),
-      new THREE.MeshStandardMaterial({
-        map: flutedTex,
-        metalness: 1,
-        roughness: 0.18,
-        envMap: env,
-        envMapIntensity: 1.5,
-        side: THREE.DoubleSide,
-      }),
-    );
-    fluted.position.z = 0.001;
-    bezel.add(fluted);
-  }
-  // 베젤 외곽 테
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 1.0, 0.0095, 12, 96), caseMat);
-  rim.position.z = 0.004;
-  bezel.add(rim);
-  root.add(bezel);
-
-  // 유리(사파이어) + 반사 글레어
-  const crystal = new THREE.Mesh(new THREE.CircleGeometry(R * 0.845, 96), M.crystal);
-  crystal.position.z = 0.031;
-  crystal.renderOrder = 6;
-  root.add(crystal);
-  const glareTex = makeGlareTexture();
-  textures.push(glareTex);
-  const glare = new THREE.Mesh(
-    new THREE.PlaneGeometry(R * 1.5, R * 1.5),
-    new THREE.MeshBasicMaterial({
-      map: glareTex,
-      transparent: true,
-      opacity: 0.30,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  glare.position.z = 0.0335;
-  glare.renderOrder = 7;
-  root.add(glare);
-
-  // 사이클롭스 (3시 날짜 확대 렌즈)
-  if (spec.cyclops) {
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.026, 24, 16, 0, Math.PI * 2, 0, 1.15), M.crystal);
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(R * 0.585, 0, R * 0.026 + 0.014);
-    lens.scale.set(1, 1, 0.6);
-    root.add(lens);
-  }
-
-  // 바늘 (10시 10분 30초 — 쇼케이스의 클래식한 각도)
-  const handsGroup = new THREE.Group();
-  handsGroup.position.z = 0.0265;
-  const handMat = spec.chrono ? M.caseBlack : caseMat;
-  const hour = makeHandMesh(0.056, 0.0105, 0.005, handMat, M.lume, 0.6);
-  hour.add(makeMercedesTip(0.056, 0.0105, 0.005, handMat, M.lume));
-  const minute = makeHandMesh(0.082, 0.0085, 0.0045, handMat, M.lume, 0.72);
-  minute.add(makeMercedesTip(0.082, 0.0085, 0.0045, handMat, M.lume));
-  const secondMat = spec.second === '#e0403a' || spec.second === '#141416' ? (spec.second === '#e0403a' ? M.red : M.caseBlack) : caseMat;
-  const second = makeHandMesh(0.088, 0.0055, 0.003, secondMat, null, 0);
-  const secDot = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 16), secondMat);
-  secDot.position.set(0, 0.048, 0.0022);
-  second.add(secDot);
-
-  const hourDeg = (10 + 10 / 60 + 30 / 3600) * 30;
-  const minuteDeg = (10 + 30 / 60) * 6;
-  hour.rotation.z = -(hourDeg * Math.PI) / 180;
-  minute.rotation.z = -(minuteDeg * Math.PI) / 180;
-  second.rotation.z = -((30 / 60) * 360 * Math.PI) / 180;
-  handsGroup.add(hour, minute, second);
-
-  if (spec.gmtHand) {
-    const gmt = makeHandMesh(0.072, 0.0062, 0.004, M.red, null, 0);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0125, 0.026, 12), M.red);
-    tip.position.set(0, 0.079, 0);
-    gmt.add(tip);
-    gmt.rotation.z = -((22 + 4 / 60) * 15 * Math.PI) / 180;
-    handsGroup.add(gmt);
-  }
-
-  if (spec.chrono) {
-    const subAngles = [0, 90, 180];
-    subAngles.forEach((deg, i) => {
-      const a = ((deg - 90) * Math.PI) / 180;
-      const sx = Math.cos(a) * R * 0.43 * 1.16;
-      const sy = Math.sin(a) * R * 0.43 * 1.16;
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.0035, R * 0.30, 0.0025), M.caseBlack);
-      hand.position.set(sx, sy, 0.0008);
-      hand.rotation.z = -0.8 + i * 0.9;
-      hand.geometry.translate(0, R * 0.15, 0);
-      handsGroup.add(hand);
-    });
-  }
-  root.add(handsGroup);
-
-  // 브레이슬릿
-  const bracelet = buildBracelet(spec, M);
-  root.add(bracelet);
-
-  return { root, hour, minute, second, glare, textures, dialTex };
+/* --- 이끼 낀 그루터기 -------------------------------------------------------- */
+function seedFromId(id) {
+  return String(id || 'x')
+    .split('')
+    .reduce((acc, ch) => (acc * 33 + ch.charCodeAt(0)) & 0x7fffffff, 7);
 }
 
-/* --- 스탠드 + 워치 (책상 위 디스플레이) ------------------------------------ */
-function buildWatchDisplay(member) {
-  const spec = watchSpecFor(member);
-  const env = getWatchEnv();
-  const M = makeWatchMaterials(env);
-
+function buildStump(member, spec) {
+  const seed = spec.seed || seedFromId(member.id);
+  const rnd = mulberry32(seed * 977 + 3);
+  const cfg = spec.stump || {};
+  const h = cfg.h === undefined ? 0.86 + rnd() * 0.1 : cfg.h;
+  const topR = cfg.topR === undefined ? 0.8 : cfg.topR;
+  const botR = cfg.botR === undefined ? 1.0 : cfg.botR;
   const group = new THREE.Group();
+  group.name = 'mossy-stump';
   const textures = [];
 
-  // 받침대 (딥 에메랄드 + 금장 마감)
-  const baseMat = new THREE.MeshStandardMaterial({
-    color: 0x0a2620,
-    metalness: 0.42,
-    roughness: 0.38,
-    envMap: env,
-    envMapIntensity: 0.8,
-  });
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.305, 0.05, 64), baseMat);
-  base.position.y = 0.025;
-  group.add(base);
-  const baseTrim = new THREE.Mesh(new THREE.TorusGeometry(0.292, 0.0075, 12, 80), M.gold);
-  baseTrim.rotation.x = Math.PI / 2;
-  baseTrim.position.y = 0.05;
-  group.add(baseTrim);
-  const baseTop = new THREE.Mesh(new THREE.CircleGeometry(0.285, 64), M.velvet);
-  baseTop.rotation.x = -Math.PI / 2;
-  baseTop.position.y = 0.0505;
-  group.add(baseTop);
+  const barkTex = makeBarkTexture(seed);
+  barkTex.repeat.set(3, 1.4);
+  textures.push(barkTex);
+  const ringTex = makeRingTexture(seed + 7);
+  textures.push(ringTex);
 
-  // 기둥
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 0.20, 40), baseMat);
-  column.position.y = 0.15;
-  group.add(column);
-  for (const y of [0.058, 0.245]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(y > 0.1 ? 0.055 : 0.078, 0.0055, 10, 40), M.gold);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y;
-    group.add(ring);
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.94, metalness: 0.02 });
+  const cutMat = new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.82, metalness: 0.02 });
+  const mossMats = [
+    new THREE.MeshStandardMaterial({ color: 0x4d7a2e, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x6a9a3d, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x3a6127, roughness: 1 }),
+  ];
+
+  // 원줄기 — 정점을 살짝 울퉁불퉁하게
+  const trunkGeo = new THREE.CylinderGeometry(topR, botR, h, 20, 5, true);
+  const pos = trunkGeo.attributes.position;
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const a = Math.atan2(z, x);
+    const wob = 1 + Math.sin(a * 3 + y * 4 + seed) * 0.045 + Math.sin(a * 7 - y * 6) * 0.025;
+    pos.setX(i, x * wob);
+    pos.setZ(i, z * wob);
+  }
+  trunkGeo.computeVertexNormals();
+  const trunk = new THREE.Mesh(trunkGeo, barkMat);
+  trunk.position.y = h / 2;
+  group.add(trunk);
+
+  // 윗면 나이테
+  const topCap = new THREE.Mesh(new THREE.CircleGeometry(topR * 0.985, 28), cutMat);
+  topCap.rotation.x = -Math.PI / 2;
+  topCap.position.y = h + 0.004;
+  group.add(topCap);
+
+  // 벌어진 뿌리 버팀목
+  for (let i = 0; i < 5; i += 1) {
+    const a = (i / 5) * Math.PI * 2 + rnd() * 0.5;
+    const len = 0.34 + rnd() * 0.18;
+    const root = new THREE.Mesh(new THREE.ConeGeometry(0.2, len, 7), barkMat);
+    root.position.set(Math.cos(a) * (botR * 0.86), len * 0.28, Math.sin(a) * (botR * 0.86));
+    root.rotation.set(Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15);
+    group.add(root);
   }
 
-  // 크래들 (뒤로 살짝 누운 받침) + C링 벨벳 쿠션
-  const cradle = new THREE.Group();
-  cradle.position.y = 0.30;
-  cradle.rotation.x = -0.22;
-  group.add(cradle);
+  // 이끼 쿠션 — 윗면 가장자리와 옆면에 둥글게
+  for (let i = 0; i < 10; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    const rTop = rnd() < 0.55;
+    const mat = mossMats[Math.floor(rnd() * mossMats.length)];
+    const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18 + rnd() * 0.1, 1), mat);
+    const rr = rTop ? topR * (0.62 + rnd() * 0.34) : botR * (0.7 + rnd() * 0.25);
+    blob.position.set(Math.cos(a) * rr, rTop ? h + 0.02 : 0.14 + rnd() * (h * 0.55), Math.sin(a) * rr);
+    blob.scale.set(1.5 + rnd() * 0.6, 0.45 + rnd() * 0.3, 1.2 + rnd() * 0.5);
+    blob.rotation.y = rnd() * 3;
+    group.add(blob);
+  }
 
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.042, 48), M.velvet);
-  pad.rotation.x = Math.PI / 2;
-  pad.position.z = -0.042;
-  cradle.add(pad);
-  const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.034, 20, 60, Math.PI * 1.45), M.velvetTrim);
-  // 링의 벌어진 부분(시계가 얹히는 홈)이 아래쪽을 향하도록 돌린다
-  cushion.rotation.z = 4.712 - (Math.PI * 1.45) / 2;
-  cushion.scale.set(1, 1, 0.60);
-  cushion.position.z = -0.040;
-  cradle.add(cushion);
-  // 쿠션 안쪽 금장 링 (받침 테두리)
-  const cradleRim = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.0045, 10, 64), M.gold);
-  cradleRim.position.z = -0.042;
-  cradle.add(cradleRim);
+  // 작은 버섯 한 쌍
+  for (let i = 0; i < 2; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    const rr = topR * (0.74 + rnd() * 0.18);
+    const m = new THREE.Group();
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.14, 7), new THREE.MeshStandardMaterial({ color: 0xf0e6cc, roughness: 0.8 }));
+    stem.position.y = 0.07;
+    m.add(stem);
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: i === 0 ? 0xd9893a : 0xc75a34, roughness: 0.55 }),
+    );
+    cap.position.y = 0.13;
+    cap.scale.y = 0.72;
+    m.add(cap);
+    m.position.set(Math.cos(a) * rr, h - 0.01, Math.sin(a) * rr);
+    group.add(m);
+  }
 
-  // 워치
-  const watch = buildRolexWatch(spec, M, env);
-  watch.root.position.z = 0.030;
-  watch.root.scale.setScalar(1.08);
-  cradle.add(watch.root);
-  textures.push(...watch.textures);
-
-  // 부티크 스포트라이트 (따뜻한 조명)
-  const spot = new THREE.SpotLight(0xffd9a8, 9, 3.2, 0.36, 0.95, 1.5);
-  spot.position.set(0.02, 1.42, 0.42);
-  spot.target.position.set(0, 0.30, 0);
-  group.add(spot);
-  group.add(spot.target);
-  const spotHalo = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xffd9a8,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  spotHalo.position.set(0, 0.46, -0.16);
-  spotHalo.scale.set(0.85, 0.85, 1);
-  group.add(spotHalo);
-
-  // 답변 완료 쇼케이스 글로우 — 샴페인 골드 링 + 에메랄드 헤일로 (status 'done' 에서만)
-  const doneRingMat = new THREE.MeshBasicMaterial({
-    color: 0xf6dda6,
-    transparent: true,
-    opacity: 0,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const doneRing = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.368, 72), doneRingMat);
-  doneRing.rotation.x = -Math.PI / 2;
-  doneRing.position.y = 0.053;
-  doneRing.renderOrder = 4;
-  group.add(doneRing);
-
-  const doneHaloMat = new THREE.SpriteMaterial({
-    map: glowTex,
-    color: 0x3fe3b0,
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const doneHalo = new THREE.Sprite(doneHaloMat);
-  doneHalo.position.set(0, 0.16, -0.02);
-  doneHalo.scale.set(1.55, 1.15, 1);
-  group.add(doneHalo);
-
-  // 책상 앞 명판
-  const plaqueTex = makePlaqueTexture(spec);
-  textures.push(plaqueTex);
-  const plaque = new THREE.Group();
-  plaque.position.set(0, 0.050, 0.345);
-  plaque.rotation.x = -1.02;
-  const plate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.34, 0.17, 0.012),
-    new THREE.MeshStandardMaterial({ color: 0x0a1c17, metalness: 0.5, roughness: 0.4, envMap: env, envMapIntensity: 0.7 }),
-  );
-  plaque.add(plate);
-  const face = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.31, 0.145),
-    new THREE.MeshBasicMaterial({ map: plaqueTex, toneMapped: false }),
-  );
-  face.position.z = 0.0065;
-  plaque.add(face);
-  group.add(plaque);
-
-  return {
-    group,
-    spec,
-    root: watch.root,
-    hour: watch.hour,
-    minute: watch.minute,
-    second: watch.second,
-    glare: watch.glare,
-    spot,
-    spotHalo,
-    doneRing,
-    doneHalo,
-    textures,
-  };
+  return { group, h, textures };
 }
 
-function createDesk(member) {
+/* --- AI별 딱정벌레 자리(그루터기 + 딱정벌레 + 명판 + 상태 오라) ------------- */
+function createPost(member) {
+  const spec = beetleSpecFor(member);
+  const env = getBeetleEnv();
   const color = new THREE.Color(member.color || FALLBACK_COLOR);
-  const bright = color.clone().lerp(new THREE.Color(0xffffff), 0.22);
+  const bright = color.clone().lerp(new THREE.Color(0xffffff), 0.25);
   const group = new THREE.Group();
-  group.name = `desk-${member.id}`;
+  group.name = `beetle-post-${member.id}`;
 
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xc8a253,
-    metalness: 0.95,
-    roughness: 0.24,
-    emissive: 0x3a2a10,
-    emissiveIntensity: 0.45,
-  });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x141e24, metalness: 0.8, roughness: 0.34 });
-  const emeraldMat = new THREE.MeshStandardMaterial({ color: 0x0d2a24, metalness: 0.25, roughness: 0.5 });
-  const marbleMat = new THREE.MeshStandardMaterial({ map: marbleTex, roughness: 0.32, metalness: 0.1 });
+  const stumpInfo = buildStump(member, spec);
+  group.add(stumpInfo.group);
+  const stumpTop = stumpInfo.h;
 
-  // 책상 상판 (아이보리 대리석 + 골드 트림)
-  const top = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.075, 1.0), marbleMat);
-  top.position.y = 0.8;
-  group.add(top);
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(2.09, 0.035, 1.04), goldMat);
-  trim.position.y = 0.748;
-  group.add(trim);
-  // 옆판 다리
-  for (const sx of [-0.9, 0.9]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.74, 0.88), darkMetal);
-    leg.position.set(sx, 0.37, 0);
-    group.add(leg);
-  }
-  // 뒷 모듈러 패널
-  const modesty = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.42, 0.045), emeraldMat);
-  modesty.position.set(0, 0.53, -0.39);
-  group.add(modesty);
+  const beetle = buildBeetle(member, spec, env);
+  beetle.root.position.y = stumpTop + 0.012;
+  beetle.root.scale.setScalar(spec.size || 1);
+  group.add(beetle.root);
 
-  // 롤렉스 워치 디스플레이 (모니터 · 키보드 대신)
-  const display = buildWatchDisplay(member);
-  display.group.position.set(0, 0.8375, -0.06);
-  group.add(display.group);
+  // 바닥 이끼 패치
+  const groundPatch = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.0, 3.0),
+    new THREE.MeshStandardMaterial({ map: getMossPatchTexture(), transparent: true, roughness: 1, metalness: 0, depthWrite: false }),
+  );
+  groundPatch.rotation.x = -Math.PI / 2;
+  groundPatch.position.set(0, 0.016, 0.02);
+  groundPatch.renderOrder = 2;
+  group.add(groundPatch);
 
-
-  // 의자
-  const chair = makeChair(0x16302d);
-  chair.position.z = 0.98;
-  group.add(chair);
-
-  // 원형 바닥 글로우 (시그니처 컬러)
+  // 시그니처 컬러 바닥 글로우 + 링
   const floorGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.6, 3.6),
+    new THREE.PlaneGeometry(3.5, 3.5),
     new THREE.MeshBasicMaterial({
       map: glowTex,
       color: bright,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
     }),
   );
   floorGlow.rotation.x = -Math.PI / 2;
-  floorGlow.position.set(0, 0.02, 0.1);
-  floorGlow.renderOrder = 2;
+  floorGlow.position.set(0, 0.024, 0.05);
+  floorGlow.renderOrder = 3;
   group.add(floorGlow);
 
   const ringMat = new THREE.MeshBasicMaterial({
     color: bright,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.85,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.31, 1.42, 80), ringMat);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.32, 1.42, 80), ringMat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.026, 0.1);
-  ring.renderOrder = 3;
+  ring.position.set(0, 0.034, 0.05);
+  ring.renderOrder = 4;
   group.add(ring);
-  const ringOuter = new THREE.Mesh(
-    new THREE.RingGeometry(1.58, 1.62, 80),
-    ringMat.clone(),
-  );
-  ringOuter.material.opacity = 0.28;
+  const ringOuter = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.64, 80), ringMat.clone());
+  ringOuter.material.opacity = 0.22;
   ringOuter.rotation.x = -Math.PI / 2;
-  ringOuter.position.set(0, 0.024, 0.1);
-  ringOuter.renderOrder = 3;
+  ringOuter.position.set(0, 0.032, 0.05);
+  ringOuter.renderOrder = 4;
   group.add(ringOuter);
 
+  // 상태 반딧불 — 평소엔 거의 숨어 있다가 작업 중/답변 완료 때 밝아진다
+  const fireflies = [];
+  for (let i = 0; i < 5; i += 1) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: bright,
+        transparent: true,
+        opacity: 0.05,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    sprite.scale.setScalar(0.18 + (i % 3) * 0.06);
+    group.add(sprite);
+    fireflies.push({
+      sprite,
+      phase: (i / 5) * Math.PI * 2,
+      radius: 0.72 + (i % 2) * 0.26,
+      speed: 0.55 + (i % 3) * 0.18,
+      height: stumpTop + 1.2 + (i % 3) * 0.34,
+    });
+  }
+
+  const auraSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex,
+      color: bright,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  auraSprite.position.set(0, stumpTop + 1.05, -0.15);
+  auraSprite.scale.set(2.6, 2.0, 1);
+  group.add(auraSprite);
 
   // 클릭 영역 (보이지 않는 히트박스)
   const hit = new THREE.Mesh(
-    new THREE.BoxGeometry(2.7, 3.1, 2.4),
+    new THREE.BoxGeometry(2.5, 3.0, 2.4),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
   );
-  hit.position.set(0, 1.5, 0.2);
+  hit.position.set(0, stumpTop + 0.9, 0.12);
   hit.userData.memberId = member.id;
   group.add(hit);
 
@@ -3004,23 +2621,27 @@ function createDesk(member) {
     activateView(`member:${member.id}`, { scroll: true });
   });
 
-  const desk = {
+  const post = {
     id: member.id,
     member,
+    spec,
     group,
     hit,
     label,
-    display,
-    watch: display.root,
-    watchHour: display.hour,
-    watchMinute: display.minute,
-    watchSecond: display.second,
-    watchGlare: display.glare,
-    watchSpec: display.spec,
+    stumpTop,
+    layoutScale: 1,
+    beetleRoot: beetle.root,
+    body: beetle.body,
+    headGroup: beetle.headGroup,
+    antennae: beetle.antennae,
+    mandibles: beetle.mandibles,
+    fireflies,
+    auraSprite,
     ring,
     ringOuter,
     floorGlow,
-    chair,
+    groundPatch,
+    textures: stumpInfo.textures,
     status: member.status || 'idle',
     workMix: member.status === 'working' ? 1 : 0,
     doneMix: member.status === 'done' ? 1 : 0,
@@ -3028,95 +2649,98 @@ function createDesk(member) {
     x: 0,
     z: 0,
     yaw: 0,
-    labelAnchor: new THREE.Vector3(0, 2.42, 0),
+    labelAnchor: new THREE.Vector3(0, 2.6, 0),
     phase: Math.random() * Math.PI * 2,
     lastTransform: '',
     lastOpacity: -1,
   };
-  desks.set(member.id, desk);
+  posts.set(member.id, post);
   hitMeshes.push(hit);
-  return desk;
+  return post;
 }
 
-function disposeDesk(desk) {
-  const idx = hitMeshes.indexOf(desk.hit);
+function disposePost(post) {
+  const idx = hitMeshes.indexOf(post.hit);
   if (idx >= 0) hitMeshes.splice(idx, 1);
-  if (desk.group.parent) desk.group.parent.remove(desk.group);
-  desk.group.traverse((node) => {
+  if (post.group.parent) post.group.parent.remove(post.group);
+  post.group.traverse((node) => {
     if (node.geometry) node.geometry.dispose();
     if (node.material) {
       const mats = Array.isArray(node.material) ? node.material : [node.material];
       for (const mat of mats) mat.dispose();
     }
   });
-  if (desk.display && Array.isArray(desk.display.textures)) {
-    for (const tex of desk.display.textures) {
+  if (Array.isArray(post.textures)) {
+    for (const tex of post.textures) {
       if (tex && typeof tex.dispose === 'function') tex.dispose();
     }
   }
-  if (desk.label && desk.label.btn && desk.label.btn.parentNode) {
-    desk.label.btn.parentNode.removeChild(desk.label.btn);
+  if (post.label && post.label.btn && post.label.btn.parentNode) {
+    post.label.btn.parentNode.removeChild(post.label.btn);
   }
-  desks.delete(desk.id);
+  posts.delete(post.id);
 }
 
-function removeDesk(id) {
-  const desk = desks.get(id);
-  if (desk) disposeDesk(desk);
+function removePost(id) {
+  const post = posts.get(id);
+  if (post) disposePost(post);
 }
 
-function updateDeskStatus(desk, status) {
+function updatePostStatus(post, status) {
   const s = STATUS_LABEL[status] ? status : 'idle';
-  desk.status = s;
-  desk.label.status.className = `sl-status is-${s}`;
-  desk.label.statusText.textContent = STATUS_LABEL[s];
-  desk.label.btn.dataset.status = s;
-  desk.label.btn.setAttribute(
+  post.status = s;
+  post.label.status.className = `sl-status is-${s}`;
+  post.label.statusText.textContent = STATUS_LABEL[s];
+  post.label.btn.dataset.status = s;
+  post.label.btn.setAttribute(
     'aria-label',
-    `${desk.member.name} · ${desk.member.role} · ${STATUS_LABEL[s]} — 이 AI의 책상으로 카메라 이동`,
+    `${post.member.name} · ${post.spec.species} · ${STATUS_LABEL[s]} — 이 AI의 딱정벌레로 카메라 이동`,
   );
-  desk.label.btn.setAttribute('aria-pressed', desk.id === selectedId ? 'true' : 'false');
+  post.label.btn.setAttribute('aria-pressed', post.id === selectedId ? 'true' : 'false');
 }
 
-function layoutDesks() {
+/* 앞줄(자동 AI 4명)은 카메라 가까이 부채꼴로, 뒷줄(수동 AI)은 그 뒤로 물린다 */
+function layoutPosts() {
+  const layout = isCompact ? POST_SLOTS_COMPACT : POST_SLOTS_WIDE;
+  const scale = isCompact ? 0.8 : 1;
   let customIndex = 0;
   for (const member of roster) {
-    const desk = desks.get(member.id);
-    if (!desk) continue;
-    let slot;
+    const post = posts.get(member.id);
+    if (!post) continue;
     const builtinIndex = BUILTIN_IDS.indexOf(member.id);
-    if (isCompact) {
-      slot = builtinIndex >= 0 ? DESK_SLOTS_COMPACT[builtinIndex] : CUSTOM_SLOTS_COMPACT[Math.min(5, customIndex)];
-      if (builtinIndex < 0) customIndex += 1;
-    } else if (builtinIndex >= 0) {
-      slot = DESK_SLOTS_WIDE[builtinIndex];
+    let slot;
+    if (builtinIndex >= 0 && builtinIndex < 4) {
+      slot = layout.front[builtinIndex];
+    } else if (builtinIndex >= 4) {
+      slot = layout.back[builtinIndex - 4];
     } else {
-      slot = CUSTOM_SLOTS_WIDE[Math.min(5, customIndex)];
+      slot = layout.custom[Math.min(layout.custom.length - 1, customIndex)];
       customIndex += 1;
     }
-    const yaw = -slot.x * (isCompact ? 0.05 : 0.03);
-    desk.x = slot.x;
-    desk.z = slot.z;
-    desk.yaw = yaw;
-    desk.group.position.set(slot.x, 0, slot.z);
-    desk.group.rotation.y = yaw;
-    desk.labelAnchor.set(slot.x, isCompact ? 2.28 : 2.42, slot.z);
+    const yaw = -slot.x * (isCompact ? 0.075 : 0.045);
+    const specSize = post.spec.size || 1;
+    post.x = slot.x;
+    post.z = slot.z;
+    post.yaw = yaw;
+    post.layoutScale = scale;
+    post.group.scale.setScalar(scale);
+    post.group.position.set(slot.x, 0, slot.z);
+    post.group.rotation.y = yaw;
+    post.labelAnchor.set(slot.x, (post.stumpTop + 1.85 * specSize) * scale + 0.36, slot.z);
   }
 }
 
 function updateTableDisplay() {
   if (!tableGroup) return;
-  const customCount = roster.filter((m) => BUILTIN_IDS.indexOf(m.id) < 0).length;
-  // 컴팩트 레이아웃에서는 책상이 뒤쪽까지 차므로 회의 테이블은 숨김
+  // 컴팩트 레이아웃에서는 그루터기 정원이 뒤쪽까지 차므로 회의 테이블은 숨김
   tableGroup.visible = !isCompact;
   if (isCompact) {
     tableGroup.position.set(0, 0, -5.9);
     tableGroup.scale.setScalar(0.66);
   } else {
-    tableGroup.position.set(0, 0, -5.15);
+    tableGroup.position.set(0, 0, -5.35);
     tableGroup.scale.setScalar(1);
   }
-  void customCount;
 }
 
 /* --------------------------------------------------------------------------
@@ -3133,33 +2757,33 @@ function applyRoster(rawMembers) {
     next.push(member);
   }
 
-  for (const id of Array.from(desks.keys())) {
-    if (!seen.has(id)) removeDesk(id);
+  for (const id of Array.from(posts.keys())) {
+    if (!seen.has(id)) removePost(id);
   }
 
   for (const member of next) {
-    let desk = desks.get(member.id);
+    let post = posts.get(member.id);
     if (
-      desk &&
-      (desk.member.name !== member.name ||
-        desk.member.role !== member.role ||
-        desk.member.color !== member.color ||
-        desk.member.emoji !== member.emoji)
+      post &&
+      (post.member.name !== member.name ||
+        post.member.role !== member.role ||
+        post.member.color !== member.color ||
+        post.member.emoji !== member.emoji)
     ) {
-      removeDesk(member.id);
-      desk = null;
+      removePost(member.id);
+      post = null;
     }
-    if (!desk) desk = createDesk(member);
-    desk.member = member;
-    updateDeskStatus(desk, member.status);
+    if (!post) post = createPost(member);
+    post.member = member;
+    updatePostStatus(post, member.status);
   }
 
   roster = next;
-  layoutDesks();
+  layoutPosts();
   updateTableDisplay();
   rebuildMemberPills();
 
-  if (currentView.indexOf('member:') === 0 && !desks.has(currentView.slice(7))) {
+  if (currentView.indexOf('member:') === 0 && !posts.has(currentView.slice(7))) {
     activateView('overview', { silent: false });
   } else {
     updateActiveControls();
@@ -3212,10 +2836,10 @@ function updateActiveControls() {
       }
     }
   }
-  for (const [id, desk] of desks) {
+  for (const [id, post] of posts) {
     const selected = id === selectedId;
-    desk.label.btn.classList.toggle('is-selected', selected);
-    desk.label.btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    post.label.btn.classList.toggle('is-selected', selected);
+    post.label.btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
   }
 }
 
@@ -3240,29 +2864,30 @@ function getPose(view) {
   }
   if (view && view.indexOf('member:') === 0) {
     const id = view.slice(7);
-    const desk = desks.get(id);
-    if (desk) {
-      const yaw = desk.yaw;
-      const offset = (isCompact ? new THREE.Vector3(0.16, 1.62, 2.06) : new THREE.Vector3(0.21, 1.66, 1.90)).applyAxisAngle(Y_AXIS, yaw);
-      const targetOffset = new THREE.Vector3(0, 1.14, 0.03).applyAxisAngle(Y_AXIS, yaw);
+    const post = posts.get(id);
+    if (post) {
+      const yaw = post.yaw;
+      const s = post.layoutScale || 1;
+      const offset = (isCompact ? new THREE.Vector3(0.18, 2.5, 4.4) : new THREE.Vector3(0.45, 2.9, 3.7)).applyAxisAngle(Y_AXIS, yaw);
+      const targetOffset = new THREE.Vector3(0, (post.stumpTop + (isCompact ? 0.78 : 0.72)) * s, 0.15).applyAxisAngle(Y_AXIS, yaw);
       return {
-        pos: new THREE.Vector3(desk.x + offset.x, offset.y, desk.z + offset.z),
-        target: new THREE.Vector3(desk.x + targetOffset.x, targetOffset.y, desk.z + targetOffset.z),
-        fov: isCompact ? 40 : 38,
+        pos: new THREE.Vector3(post.x + offset.x, offset.y, post.z + offset.z),
+        target: new THREE.Vector3(post.x + targetOffset.x, targetOffset.y, post.z + targetOffset.z),
+        fov: isCompact ? 40 : 36,
       };
     }
   }
-  // 전체 뷰
+  // 전체 뷰 — 앞줄 자동 AI 4마리가 한 화면에 크게 들어오는 구도
   if (isCompact) {
     return {
-      pos: new THREE.Vector3(0, 5.6, 15.4),
-      target: new THREE.Vector3(0, 2.35, -0.2),
-      fov: 56,
+      pos: new THREE.Vector3(0, 3.0, 10.8),
+      target: new THREE.Vector3(0, 1.9, 0.4),
+      fov: 58,
     };
   }
-  const baseTarget = new THREE.Vector3(0, 3.6, -2.0);
-  const baseOffset = new THREE.Vector3(0, 1.8, 16.9);
-  const scale = aspect >= 1.6 ? 1 : Math.min(1.42, 1.6 / Math.max(0.82, aspect));
+  const baseTarget = new THREE.Vector3(0, 2.0, -0.6);
+  const baseOffset = new THREE.Vector3(0, 1.75, 11.7);
+  const scale = aspect >= 2.0 ? 1 : Math.min(1.6, 2.0 / Math.max(0.82, aspect));
   return {
     pos: baseTarget.clone().add(baseOffset.clone().multiplyScalar(scale)),
     target: baseTarget,
@@ -3318,7 +2943,7 @@ function activateView(view, options) {
   if (next !== 'overview' && next !== 'city' && String(next).indexOf('member:') !== 0) {
     next = 'overview';
   }
-  if (String(next).indexOf('member:') === 0 && !desks.has(next.slice(7))) {
+  if (String(next).indexOf('member:') === 0 && !posts.has(next.slice(7))) {
     next = 'overview';
   }
   currentView = next;
@@ -3371,48 +2996,60 @@ function updateSceneAnimations(dt, t) {
       fireflyMat.opacity = baseOpacity * (0.62 + 0.38 * Math.sin(t * 2.05));
     }
   }
-  for (const desk of desks.values()) {
-    const working = desk.status === 'working';
-    const done = desk.status === 'done';
-    const speed = working ? 2.1 : done ? 1.1 : 0.7;
-    const phase = desk.phase;
+  for (const post of posts.values()) {
+    const working = post.status === 'working';
+    const done = post.status === 'done';
+    const speed = working ? 2.4 : done ? 1.2 : 0.8;
+    const phase = post.phase;
     const ease = Math.min(1, dt * 2.8);
-    // 상태가 바뀌면 조명·초침이 확 돌아가지 않고 0.4초쯤 부드럽게 넘어간다
-    desk.workMix += ((working ? 1 : 0) - desk.workMix) * ease;
-    desk.doneMix += ((done ? 1 : 0) - desk.doneMix) * ease;
+    // 상태가 바뀌면 오라·반딧불이 확 튀지 않고 0.4초쯤 부드럽게 넘어간다
+    post.workMix += ((working ? 1 : 0) - post.workMix) * ease;
+    post.doneMix += ((done ? 1 : 0) - post.doneMix) * ease;
+    const tw = t * (0.85 + post.workMix * 0.9) + phase;
     if (!reduce) {
-      desk.chair.rotation.y = Math.sin(t * 0.35 + phase) * 0.035;
-      // 초침 — 작업 중인 AI는 눈에 띄게 빨리 스윕한다
-      if (desk.watchSecond) {
-        desk.secondAngle = (desk.secondAngle + dt * 6 * (1 + desk.workMix * 4.4 + desk.doneMix * 1.1)) % 360;
-        desk.watchSecond.rotation.z = -(desk.secondAngle * Math.PI) / 180;
+      // 머리·뿔이 천천히 끄덕이고, 더듬이와 큰턱이 살랑거린다
+      if (post.headGroup) {
+        post.headGroup.rotation.x = Math.sin(tw * 1.05) * 0.045 - post.workMix * 0.035;
+        post.headGroup.position.y = 0.55 + Math.sin(tw * 1.4) * 0.012;
       }
-      // 유리 반사의 미세한 흔들림
-      if (desk.watchGlare) {
-        desk.watchGlare.material.opacity = 0.24 + 0.08 * Math.sin(t * 0.9 + phase);
-        desk.watchGlare.rotation.z = Math.sin(t * 0.45 + phase) * 0.04;
+      if (post.body) {
+        post.body.rotation.x = Math.sin(tw * 0.62) * 0.012;
       }
+      if (post.antennae) {
+        for (let i = 0; i < post.antennae.length; i += 1) {
+          const ant = post.antennae[i];
+          const dir = i === 0 ? 1 : -1;
+          ant.rotation.z = Math.sin(tw * 2.2 + i * 1.3) * 0.16 * dir;
+          ant.rotation.x = Math.sin(tw * 1.7 + i) * 0.1;
+        }
+      }
+      if (post.mandibles) {
+        for (const item of post.mandibles) {
+          const open = 0.025 + Math.sin(tw * 1.9) * 0.028 + post.workMix * 0.07;
+          item.group.rotation.y = item.side * open;
+        }
+      }
+      // 반딧불이 도는 각도 (작업 중엔 더 빨리)
+      post.secondAngle = (post.secondAngle + dt * 26 * (1 + post.workMix * 2.4 + post.doneMix * 0.8)) % 360;
     }
-    const pulse = 0.5 + 0.5 * Math.sin(t * (1.5 + speed + desk.workMix * 3.6) + phase);
-    desk.ring.material.opacity = clamp(0.62 + 0.2 * pulse + 0.18 * desk.workMix, 0, 1);
-    desk.ringOuter.material.opacity = 0.16 + 0.12 * pulse + 0.16 * desk.workMix;
-    desk.floorGlow.material.opacity = 0.24 + 0.1 * pulse + 0.12 * desk.workMix;
-    if (desk.display) {
-      const display = desk.display;
-      if (display.spotHalo) {
-        display.spotHalo.material.opacity = 0.26 + 0.08 * Math.sin(t * 1.7 + phase) + 0.22 * desk.workMix + 0.1 * desk.doneMix;
-      }
-      // 작업 중: 데스크 스포트라이트를 밝혀 지금 누가 일하는지 한눈에
-      if (display.spot) {
-        const targetSpot = working ? 19 : done ? 12.5 : 9;
-        display.spot.intensity += (targetSpot - display.spot.intensity) * ease;
-      }
-      // 답변 완료: 페디스털에 샴페인 골드 링 + 에메랄드 글로우
-      if (display.doneRing) {
-        display.doneRing.material.opacity = desk.doneMix * (0.55 + 0.22 * pulse);
-      }
-      if (display.doneHalo) {
-        display.doneHalo.material.opacity = desk.doneMix * (0.34 + 0.14 * pulse);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (1.5 + speed + post.workMix * 3.6) + phase);
+    post.ring.material.opacity = clamp(0.55 + 0.2 * pulse + 0.2 * post.workMix, 0, 1);
+    post.ringOuter.material.opacity = 0.14 + 0.12 * pulse + 0.16 * post.workMix;
+    post.floorGlow.material.opacity = 0.2 + 0.09 * pulse + 0.12 * post.workMix + 0.05 * post.doneMix;
+    if (post.auraSprite) {
+      post.auraSprite.material.opacity = post.workMix * (0.16 + 0.08 * pulse) + post.doneMix * (0.22 + 0.1 * pulse);
+    }
+    // 상태 반딧불 — 대기 중엔 거의 숨어 있다가 작업 중/답변 완료 때 밝아진다
+    if (post.fireflies) {
+      for (let i = 0; i < post.fireflies.length; i += 1) {
+        const f = post.fireflies[i];
+        const baseOp = 0.05 + post.workMix * 0.62 + post.doneMix * 0.5;
+        f.sprite.material.opacity = baseOp * (0.55 + 0.45 * Math.sin(t * 2.2 + f.phase * 3));
+        if (!reduce) {
+          const ang = ((post.secondAngle + i * 72) * Math.PI) / 180 + f.phase * 0.3;
+          const rad = f.radius * (1 + 0.12 * Math.sin(t * 0.8 + f.phase));
+          f.sprite.position.set(Math.cos(ang) * rad, f.height + Math.sin(t * 1.3 + f.phase) * 0.18, Math.sin(ang) * rad * 0.75 + 0.1);
+        }
       }
     }
   }
@@ -3440,20 +3077,20 @@ function updateLabels() {
   const w = viewportW;
   const h = viewportH;
   const placed = [];
-  for (const desk of desks.values()) {
-    const btn = desk.label.btn;
-    _v.copy(desk.labelAnchor).project(camera);
+  for (const post of posts.values()) {
+    const btn = post.label.btn;
+    _v.copy(post.labelAnchor).project(camera);
     const visible = _v.z > -1 && _v.z < 1 && Math.abs(_v.x) < 1.2 && _v.y > -1.06 && _v.y < 1.06;
     if (!visible) {
       if (btn.style.visibility !== 'hidden') btn.style.visibility = 'hidden';
       continue;
     }
-    const dist = camera.position.distanceTo(desk.labelAnchor);
+    const dist = camera.position.distanceTo(post.labelAnchor);
     const opacity = clamp(1.15 - dist * 0.014, 0.6, 1).toFixed(2);
     if (btn.style.visibility === 'hidden') btn.style.visibility = 'visible';
-    if (desk.lastOpacity !== opacity) {
+    if (post.lastOpacity !== opacity) {
       btn.style.opacity = opacity;
-      desk.lastOpacity = opacity;
+      post.lastOpacity = opacity;
     }
     const boxW = btn.offsetWidth || 130;
     const boxH = btn.offsetHeight || 58;
@@ -3478,11 +3115,20 @@ function updateLabels() {
       rect.top -= shift;
       rect.bottom -= shift;
     }
+    // 마지막에 한 번 더 — 상단 바·시간 pill 아래로 내린다
+    if (isCompact) {
+      const limit = boxH + 110;
+      if (y < limit) {
+        y = limit;
+        rect.top = y - boxH;
+        rect.bottom = y;
+      }
+    }
     placed.push(rect);
     const transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-    if (desk.lastTransform !== transform) {
+    if (post.lastTransform !== transform) {
       btn.style.transform = transform;
-      desk.lastTransform = transform;
+      post.lastTransform = transform;
     }
   }
 }
@@ -3493,7 +3139,7 @@ function updateLabels() {
 let pointerDownInfo = null;
 let lastHoverCheck = 0;
 
-function pickDeskFromEvent(event) {
+function pickPostFromEvent(event) {
   if (!canvas || !camera) return null;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
@@ -3539,7 +3185,7 @@ function bindCanvasEvents() {
     const now = performance.now();
     if (now - lastHoverCheck < 70) return;
     lastHoverCheck = now;
-    const id = pickDeskFromEvent(event);
+    const id = pickPostFromEvent(event);
     const next = id ? 'pointer' : 'grab';
     if (canvas.style.cursor !== next) canvas.style.cursor = next;
   });
@@ -3553,7 +3199,7 @@ function bindCanvasEvents() {
     const moved = Math.hypot(event.clientX - info.x, event.clientY - info.y);
     const elapsed = performance.now() - info.t;
     if (moved > 6 || elapsed > 650) return;
-    const id = pickDeskFromEvent(event);
+    const id = pickPostFromEvent(event);
     if (id) activateView(`member:${id}`);
   };
   canvas.addEventListener('pointerup', endPointer);
@@ -3615,7 +3261,7 @@ function onResize() {
   const nextCompact = w / h < 0.82;
   if (nextCompact !== isCompact) {
     isCompact = nextCompact;
-    layoutDesks();
+    layoutPosts();
     updateTableDisplay();
     // 시점 전환: 컴팩트 구도에 맞춰 현재 뷰를 다시 적용
     const pose = getPose(currentView);
@@ -3768,7 +3414,7 @@ function boot() {
   window.PickleOfficeScene = {
     setView(view, options) {
       const opts = options || {};
-      activateView(view, { silent: Boolean(opts.silent), scroll: opts.scroll === true });
+      activateView(view, { silent: Boolean(opts.silent), scroll: opts.scroll === true, instant: Boolean(opts.instant) });
     },
     updateRoster(members) {
       applyRoster(members);
@@ -3789,12 +3435,12 @@ function boot() {
       return { mode: backdrop.mode, forestVisible: forestGroup ? forestGroup.visible : null, cityVisible: cityGroup ? cityGroup.visible : null };
     },
     getStatusLighting() {
-      return Array.from(desks.values()).map((d) => ({
+      return Array.from(posts.values()).map((d) => ({
         id: d.id,
         status: d.status,
         workMix: Number(d.workMix.toFixed(3)),
         doneMix: Number(d.doneMix.toFixed(3)),
-        spot: d.display && d.display.spot ? Number(d.display.spot.intensity.toFixed(2)) : null,
+        spot: d.auraSprite ? Number(d.auraSprite.material.opacity.toFixed(3)) : null,
         secondDeg: Number(d.secondAngle.toFixed(1)),
       }));
     },
@@ -3809,7 +3455,8 @@ function boot() {
         stage: stage ? [stage.clientWidth, stage.clientHeight] : null,
         aspect: camera ? camera.aspect : null,
         camera: camera ? [camera.position.x, camera.position.y, camera.position.z, camera.fov] : null,
-        slots: Array.from(desks.values()).map((d) => [d.id, d.x, d.z]),
+        slots: Array.from(posts.values()).map((d) => [d.id, d.x, d.z]),
+        species: Array.from(posts.values()).map((d) => [d.id, d.spec.species]),
       };
     },
   };
