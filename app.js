@@ -5081,6 +5081,7 @@ function attachBackendSubscriptions() {
     pruneHiddenSelection();
     renderMembers();
     renderCompare();
+    renderHistory();
     renderTargetPicks();
     const manageDialog = $('#manageDialog');
     if (manageDialog && manageDialog.open) renderManageList();
