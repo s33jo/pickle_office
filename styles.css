@@ -7953,3 +7953,33 @@ html {
     padding: 5px 4px;
   }
 }
+
+/* 360px대: 📜는 아이콘만, 방 코드·AI 버튼을 조금 더 줄여도 한 줄 유지 */
+@media (max-width: 380px) {
+  .topbar-glass .topbar-actions {
+    gap: 2px;
+  }
+  .topbar-glass .btn-history .history-label-full,
+  .topbar-glass .btn-history .history-label-short {
+    display: none;
+  }
+  .topbar-glass .mode-badge {
+    padding: 4px 4px;
+  }
+  .topbar-glass .chip-room {
+    max-width: 62px;
+  }
+  .topbar-glass .chip-room .chip-value {
+    max-width: 52px;
+  }
+  .topbar-glass .ai-jump-btn {
+    padding: 4px 2px;
+  }
+}
+
+/* 아주 좁은 화면(≤340px): 3D 카메라 필이 같은 역할을 하므로 상단 AI 바로가기는 숨긴다 */
+@media (max-width: 340px) {
+  .topbar-glass .ai-quick-jumps {
+    display: none !important;
+  }
+}
