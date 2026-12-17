@@ -3077,6 +3077,10 @@ function updateLabels() {
   const w = viewportW;
   const h = viewportH;
   const placed = [];
+  // 시간대·배경 pill 영역 (명판이 그 밑으로 들어가지 않게)
+  const timeEl = document.getElementById('sceneTimeModes');
+  const timeRect = timeEl ? timeEl.getBoundingClientRect() : null;
+  const stageTop = stage ? stage.getBoundingClientRect().top : 0;
   for (const post of posts.values()) {
     const btn = post.label.btn;
     _v.copy(post.labelAnchor).project(camera);
@@ -3122,6 +3126,15 @@ function updateLabels() {
         y = limit;
         rect.top = y - boxH;
         rect.bottom = y;
+      }
+    }
+    if (timeRect) {
+      const pr = { left: timeRect.left, right: timeRect.right, top: timeRect.top - stageTop, bottom: timeRect.bottom - stageTop };
+      if (rect.right > pr.left - 42 && rect.left < pr.right + 6 && rect.top < pr.bottom + 6) {
+        const shift = pr.bottom + 6 - rect.top;
+        y += shift;
+        rect.top += shift;
+        rect.bottom += shift;
       }
     }
     placed.push(rect);

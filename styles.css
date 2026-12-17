@@ -4246,6 +4246,13 @@ code {
   }
 }
 
+/* 낮은 데스크톱 창에서는 왼쪽 사용 안내가 명판과 겹치므로 숨긴다 */
+@media (max-width: 1500px), (max-height: 900px) {
+  .scene-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .topbar-glass .topbar-inner {
     min-height: 58px;
