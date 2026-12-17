@@ -2306,7 +2306,7 @@ window.addEventListener('pickle-office:scene-select', (event) => {
   if (detail.scroll === true) scrollToCompareSlot(id);
 });
 
-/* 상단(전체 뷰 옆) AI 이름 pill — 시계 확대 대신 그 AI의 답변 카드로 이동 */
+/* 상단(전체 뷰 옆) AI 이름 pill — 3D 확대 대신 그 AI의 답변 카드로 이동 */
 window.addEventListener('pickle-office:member-pill', (event) => {
   const detail = event && event.detail ? event.detail : {};
   const id = detail.id ? String(detail.id) : '';
