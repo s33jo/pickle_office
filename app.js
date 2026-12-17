@@ -1459,7 +1459,8 @@ function getInstructionById(id) {
 function targetsOf(instruction) {
   const targets = instruction && instruction.targets;
   if (!targets || typeof targets !== 'object') return [];
-  return getRoster().filter((member) => Boolean(targets[member.id]));
+  /* 꺼 둔 멤버는 대상 목록·답변 비교·통계 어디에도 나오지 않는다 (다시 켜면 그대로 돌아온다) */
+  return getActiveRoster().filter((member) => Boolean(targets[member.id]));
 }
 
 function getResponse(instructionId, memberId) {
@@ -1970,7 +1971,32 @@ function memberStatusIcon(status) {
 function renderMembers() {
   const grid = $('#memberGrid');
   if (!grid) return;
-  const roster = getRoster();
+  // 꺼 둔 멤버는 AI 상태 바에서도 완전히 빠진다 (멤버 관리 안에서만 보이고 거기서 다시 켤 수 있다)
+  const roster = getActiveRoster();
+
+  if (roster.length === 0) {
+    grid.replaceChildren(
+      h(
+        'div',
+        { class: 'empty member-strip-empty' },
+        h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '🤖'),
+        h('strong', {}, '켜진 AI 멤버가 없어요'),
+        h('p', {}, '‘멤버 관리’에서 AI를 켜면 여기에 상태 카드가 나타나요.'),
+        h(
+          'div',
+          { class: 'empty-actions' },
+          h(
+            'button',
+            { type: 'button', class: 'btn btn-ghost btn-sm', on: { click: () => openManageDialog() } },
+            '⚙️ 멤버 관리 열기',
+          ),
+        ),
+      ),
+    );
+    syncQuickJumps();
+    syncSceneState();
+    return;
+  }
 
   const cards = roster.map((member) => {
     const { latest, response, status } = getMemberSummary(member.id);
@@ -2090,7 +2116,40 @@ function renderMembers() {
   });
 
   grid.replaceChildren(...cards);
+  syncQuickJumps();
   syncSceneState();
+}
+
+/* 상단 바 자동 AI 바로가기(🥒 ✨ ⚡ 🌐) — 꺼 둔 멤버는 버튼도 숨긴다 */
+function syncQuickJumps() {
+  const group = $('#aiQuickJumps');
+  if (!group) return;
+  const enabled = new Set(getActiveRoster().map((member) => member.id));
+  let shown = 0;
+  for (const btn of $$('[data-ai-jump]', group)) {
+    const memberId = btn.dataset.aiJump;
+    const member = getMemberById(memberId);
+    const visible = Boolean(member) && enabled.has(memberId);
+    btn.hidden = !visible;
+    if (visible && member) {
+      const label = `${member.name} 답변 카드로 바로 가기`;
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      const textNode = $('.ai-jump-label', btn);
+      if (textNode) textNode.textContent = member.name;
+      const iconNode = $('.ai-jump-icon', btn);
+      if (iconNode) iconNode.textContent = member.emoji;
+    }
+    if (visible) shown += 1;
+  }
+  group.hidden = shown === 0;
+}
+
+/* 화면에서 사라진 멤버를 가리키던 선택·강조를 정리한다 */
+function pruneHiddenSelection() {
+  const enabled = new Set(getActiveRoster().map((member) => member.id));
+  if (state.sceneSelectedMemberId && !enabled.has(state.sceneSelectedMemberId)) state.sceneSelectedMemberId = null;
+  if (state.compareHighlightId && !enabled.has(state.compareHighlightId)) state.compareHighlightId = null;
 }
 
 /* --------------------------------------------------------------------------
@@ -2466,7 +2525,7 @@ function stepInstruction(direction, memberId) {
 /* 상단 바 4개 자동 AI 바로가기 — 그 AI의 답변 카드로 부드럽게 이동하고 잠깐 강조한다 */
 function jumpToAutoAiCard(memberId) {
   const member = getMemberById(memberId);
-  if (!member) return;
+  if (!member || !member.enabled) return;
   focusCompareOnMember(memberId);
   if (state.selectedInstructionId) expandCardIfCollapsed(state.selectedInstructionId, memberId);
   renderMembers();
@@ -3507,10 +3566,8 @@ function renderCompareCounts(instruction) {
     }
     return;
   }
-  const roster = getRoster();
-  const baseVisible = roster.filter(
-    (member) => member.enabled || Boolean(instruction.targets && instruction.targets[member.id]),
-  );
+  const roster = getActiveRoster();
+  const baseVisible = roster;
   const stats = answeredStats(instruction);
   if (allCount) allCount.textContent = String(baseVisible.length);
   if (answeredCount) answeredCount.textContent = String(stats.answered);
@@ -3683,10 +3740,7 @@ function renderCompare() {
     }
   }
 
-  const roster = getRoster();
-  const baseVisible = roster.filter(
-    (member) => member.enabled || Boolean(selected.targets && selected.targets[member.id]),
-  );
+  const baseVisible = getActiveRoster();
 
   if (baseVisible.length === 0) {
     renderSendStatus();
@@ -5024,6 +5078,7 @@ function attachBackendSubscriptions() {
 
   backend.subscribeMembers((members) => {
     state.members = members || {};
+    pruneHiddenSelection();
     renderMembers();
     renderCompare();
     renderTargetPicks();
@@ -5053,6 +5108,7 @@ function attachBackendSubscriptions() {
 }
 
 function renderAll() {
+  pruneHiddenSelection();
   renderMyProfile();
   renderComposerAs();
   renderPresence();

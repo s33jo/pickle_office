@@ -7848,3 +7848,108 @@ html {
     outline-offset: 3px;
   }
 }
+
+/* ==========================================================================
+   2026-12-17q · ▦ 작업 패널 버튼을 📜 기록 옆으로 · 꺼 둔 멤버 완전 숨김
+   · 모바일 상단 바 한 줄 고정
+   ========================================================================== */
+
+/* ▦ 작업 패널 버튼 — 📜 기록 옆에서 같은 유리 알약 톤으로 */
+.topbar-glass .scene-toggle {
+  border-radius: 10px;
+  background: rgba(10, 16, 28, 0.5);
+  border-color: rgba(232, 212, 158, 0.28);
+}
+.topbar-glass .scene-toggle:hover {
+  color: #fffaf0;
+  background: rgba(232, 212, 158, 0.16);
+  border-color: rgba(232, 212, 158, 0.62);
+}
+
+/* 꺼 둔 멤버는 상단 바로가기에서도 완전히 사라진다 */
+.topbar-glass .ai-jump-btn[hidden],
+.topbar-glass .ai-quick-jumps[hidden] {
+  display: none !important;
+}
+
+/* AI 상태 바 — 켜진 멤버가 하나도 없을 때 */
+.member-strip-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 12px;
+  text-align: center;
+}
+.member-strip-empty p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #9fb0ae;
+}
+
+/* 모바일 상단 바: 한 줄 고정 (가로 넘침 0) */
+@media (max-width: 480px) {
+  .topbar-glass .topbar-inner {
+    padding: 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .topbar-glass .topbar-actions {
+    gap: 3px;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  /* 로고는 마크만 남긴다 (좁은 화면에서 한 줄을 지키려면 제목 자리가 필요하다) */
+  .topbar-glass .brand {
+    gap: 0;
+  }
+  .topbar-glass .brand-text {
+    display: none;
+  }
+  .topbar-glass .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+  /* 연결 상태는 점(dot)만 — 색으로 구분, 톡·읽기 이름은 그대로 */
+  .topbar-glass .mode-badge {
+    padding: 4px 5px;
+    gap: 0;
+    max-width: none;
+  }
+  .topbar-glass .mode-badge #modeLabel,
+  .topbar-glass .mode-label-short {
+    display: none;
+  }
+  .topbar-glass .chip-room {
+    padding: 4px 5px;
+    gap: 0;
+    max-width: 74px;
+  }
+  .topbar-glass .chip-room .chip-value {
+    max-width: 64px;
+  }
+  .topbar-glass .btn-refresh {
+    padding: 5px 5px;
+    gap: 0;
+  }
+  .topbar-glass .btn-history {
+    padding: 5px 5px;
+    gap: 2px;
+  }
+  .topbar-glass .scene-toggle {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+  }
+  .topbar-glass .ai-quick-jumps {
+    gap: 1px;
+  }
+  .topbar-glass .ai-jump-btn {
+    padding: 4px 3px;
+    gap: 0;
+  }
+  .topbar-glass #openProfileBtn {
+    padding: 5px 4px;
+  }
+}
