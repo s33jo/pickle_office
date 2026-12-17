@@ -108,11 +108,12 @@ let tween = null;
 /* --------------------------------------------------------------------------
    성능(배터리 · GPU) 상태
    - 화면 밖/탭 숨김: rAF 자체를 멈춤 → GPU 0%
-   - 유휴: ~18fps, 카메라 이동·손 조작: 60fps, AI 작업 중: 30fps
+   - 유휴: ~20fps, 카메라 이동·손 조작: 60fps, AI 작업 중: 30fps
    -------------------------------------------------------------------------- */
 const MOBILE_MAX_WIDTH = 768; // 이 폭 이하면 모바일 레이아웃(픽셀비·별·안개를 줄인다)
-const IDLE_FRAME_MS = 54; // 유휴 ≈ 18.5fps
-const WORKING_FRAME_MS = 33; // 작업 중 ≈ 30fps
+const IDLE_FRAME_MS = 50; // 유휴 ≈ 20fps (60Hz 화면에서 3프레임당 1회)
+const WORKING_FRAME_MS = 33; // 작업 중 ≈ 30fps (2프레임당 1회)
+const INTERACTIVE_FRAME_MS = 16; // 조작·카메라 이동 ≈ 60fps (120Hz 화면에서도 60fps 상한)
 const INTERACT_HOLD_MS = 1500; // 손을 뗀 뒤 이 시간은 60fps 유지(관성 회전이 부드럽게 마무리되도록)
 const STAGE_VISIBLE_RATIO = 0.05; // 이 비율보다 덜 보이면 화면 밖으로 본다
 let rafId = 0;
@@ -3203,7 +3204,7 @@ function hasWorkingPost() {
   return false;
 }
 
-/* 지금 프레임을 어느 속도로 그릴지: 카메라 이동·손 조작 → 60fps, AI 작업 중 → 30fps, 그 외 → 18fps */
+/* 지금 프레임을 어느 속도로 그릴지: 카메라 이동·손 조작 → 60fps, AI 작업 중 → 30fps, 그 외 → 20fps */
 function resolveFrameMode(now) {
   if (tween) return 'interactive';
   if (now - lastInteractionAt < INTERACT_HOLD_MS) return 'interactive';
@@ -3212,7 +3213,7 @@ function resolveFrameMode(now) {
 }
 
 function frameIntervalFor(mode) {
-  if (mode === 'interactive') return 0; // 매 프레임(≈60fps)
+  if (mode === 'interactive') return INTERACTIVE_FRAME_MS;
   if (mode === 'working') return WORKING_FRAME_MS;
   return IDLE_FRAME_MS;
 }
@@ -3224,7 +3225,7 @@ function publishPerf() {
   snapshot.mode = loopPaused ? 'paused' : frameMode;
   snapshot.renderCount = renderCount;
   snapshot.skippedFrames = skippedFrames;
-  snapshot.targetFps = interval ? Math.round(1000 / interval) : loopPaused ? 0 : 60;
+  snapshot.targetFps = loopPaused ? 0 : Math.min(60, Math.round(1000 / interval));
   snapshot.pixelRatio = renderer ? renderer.getPixelRatio() : null;
   snapshot.mobile = isMobileViewport();
   snapshot.stageVisible = heroVisible;
@@ -3472,7 +3473,7 @@ function frame(now) {
   rafId = window.requestAnimationFrame(frame);
   if (!renderer || !scene || !camera) return;
 
-  // 프레임 예산: 유휴 18fps · 작업 중 30fps · 조작/카메라 이동 중 60fps
+  // 프레임 예산: 유휴 20fps · 작업 중 30fps · 조작/카메라 이동 중 60fps
   const mode = resolveFrameMode(now);
   const interval = frameIntervalFor(mode);
   if (interval > 0 && now - lastRenderAt < interval - 1) {
