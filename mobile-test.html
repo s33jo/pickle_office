@@ -70,6 +70,83 @@
     }
     phone.addEventListener('load', () => { setTimeout(measure, 1500); setTimeout(measure, 6000); });
     setInterval(measure, 3000);
+
+    /* --- 좌우 스와이프 자동 검증 (?swipe=1) -------------------------------
+       실제 터치 대신 iframe 안에 touchstart/touchend 이벤트를 보내
+       '카드 좌우 스와이프 → 이전/다음 지시 답변' 동작을 확인한다.
+       결과는 readout 아래에 덧붙는다. */
+    function fireTouch(doc, target, type, x, y) {
+      const win = phone.contentWindow;
+      const touch = new win.Touch({ identifier: 1, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
+      const event = new win.TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        touches: type === 'touchend' ? [] : [touch],
+        targetTouches: type === 'touchend' ? [] : [touch],
+        changedTouches: [touch],
+      });
+      target.dispatchEvent(event);
+    }
+
+    function swipeTest() {
+      const doc = phone.contentDocument;
+      const win = phone.contentWindow;
+      const log = document.createElement('div');
+      log.id = 'swipeLog';
+      log.style.cssText = 'font-size:12px;line-height:1.6;margin-top:10px;padding:8px 10px;border-radius:8px;background:#0f1f16;border:1px solid #2f5a44;color:#c9f5dc;max-width:420px';
+      readout.after(log);
+      const lines = [];
+      const pos = () => {
+        const el = doc.querySelector('.instruction-nav-pos');
+        return el ? el.textContent.trim() : '—';
+      };
+      const slot = doc.querySelector('.compare-slot[data-member-id]');
+      if (!slot) { log.textContent = '스와이프 검증: 카드가 없어 테스트할 수 없음'; return; }
+      const r = slot.getBoundingClientRect();
+      const cy = Math.round(r.top + r.height / 2);
+      const x0 = Math.round(r.left + r.width - 24);
+      const x1 = Math.round(r.left + 24);
+      const before = pos();
+
+      /* 1) 왼쪽으로 스와이프 → 더 오래된 지시 */
+      fireTouch(doc, slot, 'touchstart', x0, cy);
+      fireTouch(doc, slot, 'touchend', x1, cy);
+      const afterLeft = pos();
+      lines.push('1) 카드 위 왼쪽 스와이프: <b>' + before + ' → ' + afterLeft + '</b> (' + (afterLeft !== before ? 'OK' : '변화 없음') + ')');
+
+      /* 2) 오른쪽으로 스와이프 → 더 최신 지시 */
+      fireTouch(doc, slot, 'touchstart', x1, cy);
+      fireTouch(doc, slot, 'touchend', x0, cy);
+      const afterRight = pos();
+      lines.push('2) 카드 위 오른쪽 스와이프: <b>' + afterLeft + ' → ' + afterRight + '</b> (' + (afterRight !== afterLeft ? 'OK' : '변화 없음') + ')');
+
+      /* 3) 버튼 위에서 스와이프 → 넘어가면 안 됨 */
+      const btn = slot.querySelector('button');
+      if (btn) {
+        const br = btn.getBoundingClientRect();
+        const by = Math.round(br.top + br.height / 2);
+        const b0 = Math.round(br.left + br.width - 4);
+        const b1 = Math.round(br.left + 4);
+        fireTouch(doc, btn, 'touchstart', b0, by);
+        fireTouch(doc, btn, 'touchend', b1, by);
+      }
+      const afterBtn = pos();
+      lines.push('3) 버튼 위 스와이프(무시돼야 함): <b>' + afterRight + ' → ' + afterBtn + '</b> (' + (afterBtn === afterRight ? 'OK' : '넘어감') + ')');
+
+      /* 4) 세로 스크롤(왼쪽으로 60px, 아래로 80px) → 넘어가면 안 됨 */
+      fireTouch(doc, slot, 'touchstart', x0, cy - 40);
+      fireTouch(doc, slot, 'touchend', x0 - 60, cy + 40);
+      const afterDiag = pos();
+      lines.push('4) 세로 스크롤 섞인 대각선: <b>' + afterBtn + ' → ' + afterDiag + '</b> (' + (afterDiag === afterBtn ? 'OK' : '넘어감') + ')');
+
+      log.innerHTML = lines.join('<br>');
+    }
+
+    if (new URLSearchParams(location.search).get('swipe') === '1') {
+      phone.addEventListener('load', () => {
+        setTimeout(() => { try { measure(); swipeTest(); } catch (err) { console.warn('swipe test 실패', err); } }, 9000);
+      });
+    }
   </script>
 </body>
 </html>
