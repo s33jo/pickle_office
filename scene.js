@@ -1127,7 +1127,8 @@ function buildCity() {
    - 배경: assets/sydney-hyde-park.jpg 를 넓은 구면에 사진 비율 그대로 감은 파노라마
      (좌우는 거울 타일링으로 이어 붙여 카메라를 옆으로 돌려도 하이드파크 풍경이 계속된다)
    - 전경: 화강암 바위 · 이끼 그루터기 · 솔잎/이끼 숲 바닥
-           · 소나무 줄기/통나무/고사리 · 골든아워 빛줄기 · 꽃가루 · 안개 · 반딧불이
+           · 통나무/고사리 · 골든아워 빛줄기 · 꽃가루 · 안개 · 반딧불이
+           (세로 소나무 기둥 없음 — 사진 전경이 그대로 보이게)
    - 사진을 못 불러오면 예전 저다각형 숲(능선 + 소나무)으로 안전하게 폴백한다
    -------------------------------------------------------------------------- */
 function makeCanvasTexture(canvas, srgb) {
@@ -1765,7 +1766,8 @@ function buildForestRocks(forest, rnd) {
 }
 
 function buildForestFlora(forest, rnd) {
-  // 1) 소나무 줄기 — 껍질 텍스처의 굵은 기둥이 화면 가장자리와 뒤쪽을 받쳐 준다
+  // 세로로 선 소나무 줄기(나무 기둥)는 제거 — 배경 하이드파크 전경을 가리지 않게 한다.
+  // 껍질 텍스처는 바닥에 누운 통나무에만 쓴다.
   const bark = makePineBarkTexture();
   const barkMat = new THREE.MeshStandardMaterial({
     map: bark.map,
@@ -1775,40 +1777,8 @@ function buildForestFlora(forest, rnd) {
     metalness: 0,
   });
   registerStageMat(barkMat);
-  const trunkGeo = new THREE.CylinderGeometry(0.72, 1.0, 1, 14, 6, false);
-  const tp = trunkGeo.attributes.position;
-  for (let i = 0; i < tp.count; i += 1) {
-    const ty = tp.getY(i);
-    const wob = 1 + Math.sin(ty * 7.0) * 0.035 + Math.sin(ty * 15.0 + 1.3) * 0.02;
-    tp.setX(i, tp.getX(i) * wob);
-    tp.setZ(i, tp.getZ(i) * wob);
-  }
-  trunkGeo.computeVertexNormals();
-  let trunkSpecs = [
-    { x: -14.3, z: 1.0, r: 0.62, h: 30 },
-    { x: 14.5, z: 0.2, r: 0.68, h: 30 },
-    { x: -9.4, z: -7.7, r: 0.5, h: 26 },
-    { x: 9.0, z: -8.1, r: 0.55, h: 28 },
-    { x: -3.4, z: -8.9, r: 0.42, h: 24 },
-    { x: 2.6, z: -9.2, r: 0.45, h: 26 },
-    { x: 13.4, z: -4.8, r: 0.48, h: 26 },
-    { x: -13.2, z: -5.0, r: 0.45, h: 26 },
-    { x: -16.6, z: 5.2, r: 0.5, h: 26 },
-    { x: 16.8, z: 4.8, r: 0.52, h: 26 },
-  ];
-  if (isMobileViewport()) trunkSpecs = trunkSpecs.slice(0, 7);
-  for (const sp of trunkSpecs) {
-    const m = new THREE.Mesh(trunkGeo, barkMat);
-    m.position.set(sp.x, sp.h / 2 - 0.15, sp.z);
-    m.scale.set(sp.r, sp.h, sp.r);
-    m.rotation.y = rnd() * Math.PI * 2;
-    m.rotation.z = (rnd() - 0.5) * 0.03;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    forest.add(m);
-  }
 
-  // 2) 쓰러진 통나무
+  // 1) 쓰러진 통나무
   const logGeo = new THREE.CylinderGeometry(0.3, 0.37, 4.8, 12, 4);
   const logSpecs = [
     { x: -11.9, y: 0.28, z: -3.6, ry: 0.5, rz: Math.PI / 2 - 0.08 },
@@ -1825,7 +1795,7 @@ function buildForestFlora(forest, rnd) {
     forest.add(m);
   }
 
-  // 3) 고사리 · 풀숲 — 물가와 바위 옆, 뒤쪽 경계에 인스턴스로 밀도 있게
+  // 2) 고사리 · 풀숲 — 물가와 바위 옆, 뒤쪽 경계에 인스턴스로 밀도 있게
   const fernTex = makeFernTexture();
   const fernMat = new THREE.MeshStandardMaterial({
     map: fernTex,
@@ -2519,7 +2489,7 @@ function buildPlants() {
 function buildAmbientLights() {
   const hemi = new THREE.HemisphereLight(0x9a8fc7, 0x0a1a17, 0.95);
   scene.add(hemi);
-  /* 골든아워 방향광 — 왼쪽 앞 위에서 따뜻하게 내려와 그루터기·바위·소나무 그림자를 길게 드리운다 */
+  /* 골든아워 방향광 — 왼쪽 앞 위에서 따뜻하게 내려와 그루터기·바위 그림자를 길게 드리운다 */
   const dir = new THREE.DirectionalLight(0xffe0ad, 2.4);
   dir.position.set(-12, 15, 9);
   dir.target.position.set(0, 0, 0.5);
