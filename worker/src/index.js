@@ -42,10 +42,10 @@ const OPENROUTER_FREE_MODELS = [
   "nvidia/nemotron-3.5-super-vl:free",
   "liquid/lfm-3-1.7b:free", // 1.7B — 품질이 낮아 맨 마지막
 ];
-/* 한 모델이 오래 붙잡지 않게: 시도당 22초, 한 번의 요청 전체 48초 */
-const OPENROUTER_ATTEMPT_TIMEOUT_MS = 22_000;
-const OPENROUTER_TOTAL_BUDGET_MS = 48_000;
-const OPENROUTER_MAX_TOKENS = 2_048;
+/* 한 모델이 오래 붙잡지 않게: 시도당 35초, 한 번의 요청 전체 75초 */
+const OPENROUTER_ATTEMPT_TIMEOUT_MS = 35_000;
+const OPENROUTER_TOTAL_BUDGET_MS = 75_000;
+const OPENROUTER_MAX_TOKENS = 1_200;
 
 /* 이번 isolate 에서 실제로 답한 무료 모델을 기억해 다음 호출에서 먼저 시도한다 */
 let openRouterPreferredModel = null;
@@ -122,7 +122,7 @@ async function callOpenRouter(env, prompt, model, timeoutMs) {
         temperature: 0.6,
         max_tokens: OPENROUTER_MAX_TOKENS,
         // 추론 모델이 본문 없이 생각만 하다 끝나는 일을 줄인다(지원 모델만 반영됨)
-        reasoning: { effort: "low" },
+        reasoning: { effort: "low", exclude: true },
         messages: [
           { role: "system", content: OPENROUTER_SYSTEM_PROMPT },
           { role: "user", content: prompt },

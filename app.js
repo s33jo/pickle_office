@@ -19,7 +19,7 @@ const MAX_MEMBERS = 12;
 
 /* 제미나이 · 그록 답변을 대신 불러 주는 Cloudflare Worker 중계 서버 */
 const AI_RELAY_URL = 'https://pickle-office.window0161.workers.dev';
-const AI_RELAY_TIMEOUT_MS = 60_000;
+const AI_RELAY_TIMEOUT_MS = 90_000;
 
 /* 중계 서버로 자동 답변을 받는 무료 AI (멤버 id = provider 이름) */
 const AI_RELAY_PROVIDERS = {
@@ -2651,7 +2651,7 @@ async function fetchRelayAnswer(provider, prompt) {
     return data.answer.trim();
   } catch (error) {
     if (error && error.name === 'AbortError') {
-      throw new Error('무료 모델이 오래 걸려 응답을 기다리지 못했어요(60초). 잠시 후 다시 눌러 주세요.');
+      throw new Error('무료 모델이 오래 걸려 응답을 기다리지 못했어요(90초). 잠시 후 다시 눌러 주세요.');
     }
     if (error && error.name === 'TypeError') {
       throw new Error('중계 서버에 닿지 못했어요. 인터넷 연결과 Worker 상태를 확인해 주세요.');
