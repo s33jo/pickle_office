@@ -176,21 +176,21 @@ const TIME_PALETTES = {
     windowTint: 0xffffff,
     cityRoof: 0x8fa6b6,
     ambientHalo: 0.35,
-    forestFog: 0xb4cad4,
+    forestFog: 0xc9dedb,
     forestFogNear: 20,
     forestFogFar: 152,
-    forestFogDensity: 0.0072,
+    forestFogDensity: 0.0062,
     ridgeFar: 0xa6bfb0,
     ridgeMid: 0x5d8a70,
     treeDark: 0x1f4e36,
-    forestGround: 0x2c5a41,
-    mist: 0xeef5f4,
+    forestGround: 0x34674a,
+    mist: 0xf1f7f0,
     mistOpacity: 0.075,
     firefly: 0,
-    stageTint: 0xffffff,
-    photoTint: 0xfff0d6,
-    photoBrightness: 0.8,
-    saturation: 1.06,
+    stageTint: 0xfff2de,
+    photoTint: 0xfff7ea,
+    photoBrightness: 0.94,
+    saturation: 1.08,
     waterTint: 0x8fb9cf,
     sunbeam: 0.85,
     pollen: 0.72,
@@ -310,14 +310,15 @@ let fireflyMat = null;
 let fireflyBase = null; // {positions: Float32Array, phase: Float32Array, count}
 
 /* --------------------------------------------------------------------------
-   요세미티 포토리얼 배경 (assets/)
-   - assets/yosemite-bg.jpg : Wikimedia Commons CC0 요세미티 밸리 파노라마
+   시드니 하이드파크 포토리얼 배경 (assets/)
+   - assets/sydney-hyde-park.jpg : Wikimedia Commons CC BY-SA 4.0
+     호주 시드니 하이드파크 아치볼드 분수 · 모턴베이 무화과나무 · 시티 스카이라인
    -------------------------------------------------------------------------- */
-const ASSET_YOSEMITE = 'assets/yosemite-bg.jpg';
-let photoSphere = null;        // 요세미티 사진을 감은 구면 파노라마
+const ASSET_HYDE_PARK = 'assets/sydney-hyde-park.jpg';
+let photoSphere = null;        // 하이드파크 사진을 감은 구면 파노라마
 let photoMat = null;
 let photoLoaded = false;
-let yosemiteTexture = null;
+let hydeParkTexture = null;
 let sceneRootRoom = null;      // 도시뷰용 인테리어(유리방·대리석 바닥·조명) 그룹
 let proceduralFallbackGroup = null; // 사진 로딩 실패 시 예전 저다각형 숲
 const stageMats = [];          // 시간대 팔레트 틴트(stageTint)를 받는 실사 스테이지 재질
@@ -456,7 +457,7 @@ function applyTimePalette(palette) {
     warmFillLight.intensity = palette.warmIntensity;
   }
   if (renderer) renderer.toneMappingExposure = palette.exposure;
-  /* 요세미티 사진 파노라마 — 시간대 색온도에 맞춰 색을 입힌다 */
+  /* 하이드파크 사진 파노라마 — 시간대 색온도에 맞춰 색을 입힌다 */
   if (photoMat && photoMat.uniforms) {
     photoMat.uniforms.tint.value.copy(palette.photoTint);
     photoMat.uniforms.brightness.value = palette.photoBrightness;
@@ -1122,9 +1123,9 @@ function buildCity() {
 }
 
 /* --------------------------------------------------------------------------
-   🌲 숲속뷰 — 실제 요세미티 국립공원 사진 같은 포토리얼 숲
-   - 배경: assets/yosemite-bg.jpg 를 넓은 구면에 사진 비율 그대로 감은 파노라마
-     (좌우는 거울 타일링으로 이어 붙여 카메라를 옆으로 돌려도 절벽이 계속된다)
+   🌲 숲속뷰 — 호주 시드니 하이드파크 사진을 배경으로 두는 포토리얼 숲
+   - 배경: assets/sydney-hyde-park.jpg 를 넓은 구면에 사진 비율 그대로 감은 파노라마
+     (좌우는 거울 타일링으로 이어 붙여 카메라를 옆으로 돌려도 하이드파크 풍경이 계속된다)
    - 전경: 화강암 바위 · 이끼 그루터기 · 솔잎/이끼 숲 바닥
            · 소나무 줄기/통나무/고사리 · 골든아워 빛줄기 · 꽃가루 · 안개 · 반딧불이
    - 사진을 못 불러오면 예전 저다각형 숲(능선 + 소나무)으로 안전하게 폴백한다
@@ -1249,7 +1250,7 @@ function makeGroundTextureSet() {
   return { map: makeCanvasTexture(c, true), bumpMap: makeCanvasTexture(b, false) };
 }
 
-/* 화강암 — 요세미티 특유의 밝은 회백색 화강암 + 광물 입자 + 균열 + 이끼 */
+/* 화강암 — 밝은 회백색 화강암 + 광물 입자 + 균열 + 이끼 */
 function makeGraniteTextureSet() {
   const S = 512;
   const c = document.createElement('canvas');
@@ -1559,13 +1560,16 @@ function getContactShadowTexture() {
   return contactShadowTex;
 }
 
-/* 요세미티 사진 파노라마 — 넓은 구면(BackSide)에 사진 비율 그대로 감는다 */
+/* 시드니 하이드파크 사진 파노라마 — 넓은 구면(BackSide)에 사진 비율 그대로 감는다 */
 function buildPhotoBackdrop() {
-  const SPAN = THREE.MathUtils.degToRad(90); // 사진이 차지하는 방위각 (데스크톱 시야의 약 70% 를 한 장의 풍경이 채운다)
-  const PHOTO_ASPECT = 3840 / 2387; // assets/yosemite-bg.jpg 비율
-  const VSPAN = SPAN / PHOTO_ASPECT; // 등장각 폭 (약 87°)
-  const HORIZON_EL = THREE.MathUtils.degToRad(-3.0); // 사진 지평선 위치(수평선 살짝 아래)
-  const eBottom = HORIZON_EL - VSPAN * 0.48;
+  /* 모바일 세로 화면에서 공원 지면부터 하늘·스카이라인까지 한 장에 들어오도록 방위각 폭을 48°로 잡았다.
+     세로 각도 폭은 사진의 가로:세로 비율(16:9)로 나눠 쓰므로 사진이 늘어나거나 찌그러지지 않는다. */
+  const SPAN = THREE.MathUtils.degToRad(48); // 사진이 차지하는 방위각
+  const PHOTO_ASPECT = 3840 / 2160; // assets/sydney-hyde-park.jpg 비율 (16:9)
+  const VSPAN = SPAN / PHOTO_ASPECT; // 사진 세로 각도 폭 (27°) — 가로:세로 비율 그대로
+  const GROUND_EL = THREE.MathUtils.degToRad(-1.2); // 3D 지면 끝(반지름 150)이 걸리는 고도
+  const GROUND_V = 0.25; // 사진에서 공원 지면·나무 밑동이 시작되는 높이(아래에서부터) — 3D 지면과 이어 준다
+  const eBottom = GROUND_EL - VSPAN * GROUND_V; // 사진 아래 끝의 고도 — 공원 지면선을 3D 지면 경계에 맞춘다
   const eTop = eBottom + VSPAN;
   const geo = new THREE.SphereGeometry(198, 72, 48);
   photoMat = new THREE.ShaderMaterial({
@@ -1609,7 +1613,7 @@ function buildPhotoBackdrop() {
         t = t > span ? span * 2.0 - t : t; // 좌우 거울 타일링
         float u = clamp(t / span, 0.001, 0.999);
         float v = (el - eBottom) / (eTop - eBottom);
-        float alpha = smoothstep(-0.03, 0.10, v) * smoothstep(1.03, 0.78, v);
+        float alpha = smoothstep(-0.03, 0.10, v) * smoothstep(1.015, 0.975, v);
         if (alpha < 0.015) discard;
         vec3 tex = texture2D(map, vec2(u, clamp(v, 0.0, 1.0))).rgb;
         float l = dot(tex, vec3(0.299, 0.587, 0.114));
@@ -1621,7 +1625,7 @@ function buildPhotoBackdrop() {
     `,
   });
   const sphere = new THREE.Mesh(geo, photoMat);
-  sphere.name = 'yosemite-panorama';
+  sphere.name = 'hyde-park-panorama';
   sphere.frustumCulled = false;
   sphere.renderOrder = -9;
   sphere.visible = false;
@@ -1630,14 +1634,14 @@ function buildPhotoBackdrop() {
 
   const loader = new THREE.TextureLoader();
   loader.load(
-    ASSET_YOSEMITE,
+    ASSET_HYDE_PARK,
     (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.generateMipmaps = true;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-      yosemiteTexture = tex;
+      hydeParkTexture = tex;
       photoMat.uniforms.map.value = tex;
       photoMat.uniforms.hasMap.value = 1;
       photoLoaded = true;
