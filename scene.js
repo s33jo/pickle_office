@@ -310,28 +310,22 @@ let fireflyMat = null;
 let fireflyBase = null; // {positions: Float32Array, phase: Float32Array, count}
 
 /* --------------------------------------------------------------------------
-   요세미티 포토리얼 배경 · 실사 딱정벌레 사진 (assets/)
+   요세미티 포토리얼 배경 (assets/)
    - assets/yosemite-bg.jpg : Wikimedia Commons CC0 요세미티 밸리 파노라마
-   - assets/beetles/{id}.png : 종별 실제 표본 사진(배경 투명 PNG)
    -------------------------------------------------------------------------- */
 const ASSET_YOSEMITE = 'assets/yosemite-bg.jpg';
-const ASSET_BEETLE_DIR = 'assets/beetles/';
 let photoSphere = null;        // 요세미티 사진을 감은 구면 파노라마
 let photoMat = null;
 let photoLoaded = false;
 let yosemiteTexture = null;
 let sceneRootRoom = null;      // 도시뷰용 인테리어(유리방·대리석 바닥·조명) 그룹
 let proceduralFallbackGroup = null; // 사진 로딩 실패 시 예전 저다각형 숲
-let waterReflector = null;     // 숲속뷰 연못(머세드 강 느낌) 반사면
-let waterMat = null;
 const stageMats = [];          // 시간대 팔레트 틴트(stageTint)를 받는 실사 스테이지 재질
 let sunbeamGroup = null;
 let sunbeamMats = [];
 let pollenGroup = null;
 let pollenMat = null;
 let pollenBase = null;
-const beetlePhotoCache = new Map(); // id -> { state, texture, aspect, waiters }
-let beetlePhotoLoader = null;
 
 const timePalette = {
   mode: 'auto',
@@ -468,13 +462,12 @@ function applyTimePalette(palette) {
     photoMat.uniforms.brightness.value = palette.photoBrightness;
     photoMat.uniforms.saturation.value = palette.saturation;
   }
-  /* 실사 스테이지(숲 바닥·바위·나무껍질·이끼·물가) 재질 틴트 — 원래 색에 시간대 색을 곱한다 */
+  /* 실사 스테이지(숲 바닥·바위·나무껍질·이끼) 재질 틴트 — 원래 색에 시간대 색을 곱한다 */
   for (const mat of stageMats) {
     if (!mat || !mat.color) continue;
     if (!mat.userData || !mat.userData.baseColor) continue;
     mat.color.copy(mat.userData.baseColor).multiply(palette.stageTint);
   }
-  if (waterMat && waterMat.uniforms && waterMat.uniforms.uTint) waterMat.uniforms.uTint.value.copy(palette.waterTint);
   /* 숲속뷰 머티리얼 색도 시간대에 맞춰 같이 바뀐다 (프로시저럴 폴백) */
   if (forestMats.ground && forestMats.ground.color) forestMats.ground.color.copy(palette.forestGround);
   if (forestMats.ridgeFar && forestMats.ridgeFar.color) forestMats.ridgeFar.color.copy(palette.ridgeFar);
@@ -1132,7 +1125,7 @@ function buildCity() {
    🌲 숲속뷰 — 실제 요세미티 국립공원 사진 같은 포토리얼 숲
    - 배경: assets/yosemite-bg.jpg 를 넓은 구면에 사진 비율 그대로 감은 파노라마
      (좌우는 거울 타일링으로 이어 붙여 카메라를 옆으로 돌려도 절벽이 계속된다)
-   - 전경: 화강암 바위 · 이끼 그루터기 · 솔잎/이끼 숲 바닥 · 머세드 강 같은 연못(Reflector)
+   - 전경: 화강암 바위 · 이끼 그루터기 · 솔잎/이끼 숲 바닥
            · 소나무 줄기/통나무/고사리 · 골든아워 빛줄기 · 꽃가루 · 안개 · 반딧불이
    - 사진을 못 불러오면 예전 저다각형 숲(능선 + 소나무)으로 안전하게 폴백한다
    -------------------------------------------------------------------------- */
@@ -1669,7 +1662,6 @@ function buildForest() {
   const rnd = mulberry32(20261218);
 
   buildForestGround(forest);
-  buildForestWater(forest, rnd);
   buildForestRocks(forest, rnd);
   buildForestFlora(forest, rnd);
   buildForestAtmosphere(forest, rnd);
@@ -1700,106 +1692,8 @@ function buildForestGround(forest) {
   forest.add(ground);
 }
 
-/* 숲속뷰 연못(머세드 강 느낌)의 자리 — 물가 고사리·조약돌도 같은 값을 쓴다 */
-const POND = { cz: 3.6, rx: 11.0, rz: 1.38 };
-
-function buildForestWater(forest, rnd) {
-  const cx = 0;
-  const { cz, rx, rz } = POND;
-  // 자갈·모래 물가 둔덕
-  const shoreMat = new THREE.MeshStandardMaterial({ map: makePebbleTexture(), roughness: 0.92, metalness: 0 });
-  registerStageMat(shoreMat);
-  const shoreGeo = new THREE.CircleGeometry(1, 56);
-  const uvs = shoreGeo.attributes.uv;
-  for (let i = 0; i < uvs.count; i += 1) uvs.setXY(i, uvs.getX(i) * 12, uvs.getY(i) * 4);
-  uvs.needsUpdate = true;
-  const shore = new THREE.Mesh(shoreGeo, shoreMat);
-  shore.rotation.x = -Math.PI / 2;
-  shore.scale.set(rx + 0.7, rz + 0.62, 1);
-  shore.position.set(cx, -0.045, cz);
-  shore.receiveShadow = true;
-  forest.add(shore);
-
-  // 맑은 물결 반사면 (Reflector) — 하늘과 엘 캐피탄이 은은하게 비친다
-  try {
-    const water = new Reflector(new THREE.CircleGeometry(1, 72), {
-      clipBias: 0.003,
-      textureWidth: 1024,
-      textureHeight: 512,
-      color: 0xffffff,
-      multisample: isMobileViewport() ? 0 : 2,
-    });
-    water.rotation.x = -Math.PI / 2;
-    water.scale.set(rx, rz, 1);
-    water.position.set(cx, 0.014, cz);
-    water.renderOrder = 1;
-    patchWaterShader(water);
-    forest.add(water);
-    waterReflector = water;
-  } catch (err) {
-    waterReflector = null;
-    waterMat = null;
-  }
-  if (!waterReflector) {
-    const fallbackMat = new THREE.MeshStandardMaterial({
-      color: 0x6f9fb8,
-      roughness: 0.08,
-      metalness: 0.5,
-      transparent: true,
-      opacity: 0.82,
-    });
-    registerStageMat(fallbackMat);
-    const fallback = new THREE.Mesh(new THREE.CircleGeometry(1, 64), fallbackMat);
-    fallback.rotation.x = -Math.PI / 2;
-    fallback.scale.set(rx, rz, 1);
-    fallback.position.set(cx, 0.014, cz);
-    forest.add(fallback);
-  }
-}
-
-/* Reflector 셰이더를 잔물결 · 물빛 · 부드러운 물가 페이드가 있는 버전으로 바꿔 끼운다 */
-function patchWaterShader(water) {
-  const mat = water.material;
-  mat.uniforms.uTime = { value: 0 };
-  mat.uniforms.uTint = { value: new THREE.Color(0x8fb9cf) };
-  mat.uniforms.uStrength = { value: 0.8 };
-  mat.transparent = true;
-  mat.depthWrite = false;
-  mat.vertexShader = `
-    uniform mat4 textureMatrix;
-    varying vec4 vUv;
-    varying vec2 vLocal;
-    void main() {
-      vLocal = position.xy;
-      vUv = textureMatrix * vec4(position, 1.0);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `;
-  mat.fragmentShader = `
-    uniform vec3 uTint;
-    uniform float uTime;
-    uniform float uStrength;
-    uniform sampler2D tDiffuse;
-    varying vec4 vUv;
-    varying vec2 vLocal;
-    void main() {
-      vec2 uv = vUv.xy / vUv.w;
-      float r1 = sin(uv.y * 210.0 + uTime * 1.1) + sin((uv.x + uv.y) * 130.0 - uTime * 0.8);
-      float r2 = cos(uv.x * 190.0 - uTime * 1.3) + sin((uv.x - uv.y) * 90.0 + uTime * 0.6);
-      uv += vec2(r1, r2) * 0.0008;
-      vec3 refl = texture2D(tDiffuse, uv).rgb;
-      float sp = pow(max(0.0, sin(uv.x * 420.0 + uTime * 0.9) * sin(uv.y * 360.0 - uTime * 1.2)), 18.0);
-      vec3 col = mix(uTint * 0.55, refl, uStrength) + vec3(1.0, 0.96, 0.86) * sp * 0.16;
-      float edge = length(vLocal);
-      float alpha = smoothstep(1.0, 0.84, edge);
-      gl_FragColor = vec4(col, alpha * 0.97);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }
-  `;
-  mat.needsUpdate = true;
-  waterMat = mat;
-}
+/* 앞쪽 고사리·풀숲이 자리 잡는 숲 바닥 범위 (예전 연못 자리 — 물 없이 숲 바닥으로 이어진다) */
+const FRONT_FLORA = { cz: 3.6, rx: 11.0, rz: 1.38 };
 
 /* 화강암 바위 지오메트리 — 정점을 울퉁불퉁하게 옮겨 깎아지른 느낌 */
 function makeRockGeometry(seed, detail) {
@@ -1954,8 +1848,8 @@ function buildForestFlora(forest, rnd) {
     if (pick < 0.42) {
       const ang = rnd() * Math.PI * 2;
       const k = 1.04 + rnd() * 0.2;
-      x = Math.cos(ang) * (POND.rx + 1.1) * k * 0.94;
-      z = POND.cz + Math.sin(ang) * POND.rz * k;
+      x = Math.cos(ang) * (FRONT_FLORA.rx + 1.1) * k * 0.94;
+      z = FRONT_FLORA.cz + Math.sin(ang) * FRONT_FLORA.rz * k;
       if (z < 2.45) continue;
     } else if (pick < 0.72) {
       x = (rnd() - 0.5) * 30;
@@ -3544,132 +3438,6 @@ function buildStump(member, spec) {
   return { group, h, textures };
 }
 
-/* --------------------------------------------------------------------------
-   실사 딱정벌레 사진 (assets/beetles/{id}.png) — 그루터기 위 스프라이트
-   - 사진을 못 불러오면 기존 3D 메쉬(buildBeetle)가 그대로 폴백으로 보인다
-   - 클릭 히트박스 · 명판 · 선택 하이라이트 · 작업 중 맥박 · 카메라 포커스는 그대로
-   -------------------------------------------------------------------------- */
-function beetlePhotoKey(memberId) {
-  return BEETLE_SPECS[memberId] ? memberId : 'custom';
-}
-
-function getBeetlePhoto(memberId, onDone) {
-  const key = beetlePhotoKey(memberId);
-  let entry = beetlePhotoCache.get(key);
-  if (!entry) {
-    entry = { state: 'loading', texture: null, aspect: 1, waiters: [] };
-    beetlePhotoCache.set(key, entry);
-    if (!beetlePhotoLoader) beetlePhotoLoader = new THREE.TextureLoader();
-    beetlePhotoLoader.load(
-      `${ASSET_BEETLE_DIR}${key}.png`,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.generateMipmaps = true;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-        entry.texture = tex;
-        const img = tex.image;
-        entry.aspect = img && img.height ? img.width / img.height : 0.7;
-        entry.state = 'ok';
-        const waiters = entry.waiters;
-        entry.waiters = [];
-        for (const cb of waiters) cb(entry);
-      },
-      undefined,
-      () => {
-        entry.state = 'error';
-        const waiters = entry.waiters;
-        entry.waiters = [];
-        for (const cb of waiters) cb(entry);
-      },
-    );
-  }
-  if (entry.state === 'ok' || entry.state === 'error') onDone(entry);
-  else entry.waiters.push(onDone);
-  return entry;
-}
-
-/* 사진 비율에 맞춘 스프라이트 크기(월드 단위) — 가로로 긴 종은 폭, 세로로 긴 종은 높이 기준 */
-function beetlePhotoSize(aspect) {
-  if (aspect >= 1.15) {
-    const w = 2.25;
-    return { w, h: w / aspect };
-  }
-  const h = 1.82;
-  return { w: h * aspect, h };
-}
-
-function createBeetlePhoto(stumpTop) {
-  const group = new THREE.Group();
-  group.name = 'beetle-photo';
-  // 접촉 그림자(AO 원형) — 그루터기 윗면에 살짝 깔린다
-  const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({
-      map: getContactShadowTexture(),
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, stumpTop + 0.007, 0.06);
-  shadow.scale.set(1.25, 0.8, 1);
-  shadow.renderOrder = 5;
-  shadow.visible = false;
-  group.add(shadow);
-
-  const mat = new THREE.SpriteMaterial({
-    transparent: true,
-    alphaTest: 0.04,
-    depthWrite: false,
-  });
-  const sprite = new THREE.Sprite(mat);
-  sprite.center.set(0.5, 0); // 발밑이 그루터기 윗면에 닿도록 아래 기준
-  sprite.position.set(0, stumpTop + 0.015, 0.06);
-  sprite.scale.set(1, 1, 1);
-  sprite.visible = false;
-  sprite.renderOrder = 6;
-  group.add(sprite);
-
-  return {
-    group,
-    sprite,
-    shadow,
-    w: 1,
-    h: 1,
-    baseY: stumpTop + 0.015,
-    aspect: 1,
-    loaded: false,
-    failed: false,
-  };
-}
-
-function applyBeetlePhoto(photo, post, entry) {
-  if (entry.state === 'ok' && entry.texture) {
-    const dims = beetlePhotoSize(entry.aspect || 1);
-    photo.w = dims.w;
-    photo.h = dims.h;
-    photo.aspect = entry.aspect || 1;
-    photo.sprite.material.map = entry.texture;
-    photo.sprite.material.needsUpdate = true;
-    photo.sprite.scale.set(dims.w, dims.h, 1);
-    photo.sprite.visible = true;
-    photo.shadow.visible = true;
-    photo.shadow.scale.set(Math.max(0.75, dims.w * 0.6), Math.max(0.55, Math.min(1.05, dims.h * 0.52 + 0.28)), 1);
-    photo.loaded = true;
-    if (post && post.beetleRoot) post.beetleRoot.visible = false;
-    shadowDirty = true;
-  } else {
-    photo.failed = true;
-    photo.sprite.visible = false;
-    photo.shadow.visible = false;
-    if (post && post.beetleRoot) post.beetleRoot.visible = true;
-  }
-}
-
 /* --- AI별 딱정벌레 자리(그루터기 + 딱정벌레 + 명판 + 상태 오라) ------------- */
 function createPost(member) {
   const spec = beetleSpecFor(member);
@@ -3687,10 +3455,6 @@ function createPost(member) {
   beetle.root.position.y = stumpTop + 0.012;
   beetle.root.scale.setScalar(spec.size || 1);
   group.add(beetle.root);
-
-  // 실사 사진 딱정벌레 (사진 로딩 성공 시 3D 메쉬는 숨김, 실패 시 그대로 폴백)
-  const photo = createBeetlePhoto(stumpTop);
-  group.add(photo.group);
 
   // 바닥 이끼 패치
   const groundPatch = new THREE.Mesh(
@@ -3820,7 +3584,6 @@ function createPost(member) {
     ringOuter,
     floorGlow,
     groundPatch,
-    photo,
     textures: stumpInfo.textures,
     status: member.status || 'idle',
     workMix: member.status === 'working' ? 1 : 0,
@@ -3836,7 +3599,6 @@ function createPost(member) {
   };
   posts.set(member.id, post);
   hitMeshes.push(hit);
-  getBeetlePhoto(member.id, (entry) => applyBeetlePhoto(photo, post, entry));
   return post;
 }
 
@@ -4216,18 +3978,6 @@ function updateSceneAnimations(dt, t) {
       // 반딧불이 도는 각도 (작업 중엔 더 빨리)
       post.secondAngle = (post.secondAngle + dt * 26 * (1 + post.workMix * 2.4 + post.doneMix * 0.8)) % 360;
     }
-    // 실사 사진 딱정벌레 — 선택 시 살짝 커지고, 작업 중엔 은은하게 맥박치며 들썩인다
-    if (post.photo && post.photo.sprite.visible) {
-      const ph = post.photo;
-      const selected = selectedId === post.id;
-      const pulseScale = 1 + (selected ? 0.05 : 0) + post.workMix * 0.035 * Math.sin(t * 5.2 + phase) + post.doneMix * 0.02;
-      ph.sprite.scale.set(ph.w * pulseScale, ph.h * pulseScale, 1);
-      if (!reduce) {
-        ph.sprite.position.y = ph.baseY + 0.02 + Math.sin(tw * 1.3) * 0.014 + post.workMix * 0.03 * Math.abs(Math.sin(t * 4.2));
-        ph.sprite.material.rotation = Math.sin(tw * 0.8) * 0.013 + post.workMix * Math.sin(t * 3.1) * 0.022;
-      }
-      ph.sprite.material.color.setScalar(1 + post.workMix * 0.14 + post.doneMix * 0.06);
-    }
     const pulse = 0.5 + 0.5 * Math.sin(t * (1.5 + speed + post.workMix * 3.6) + phase);
     post.ring.material.opacity = clamp(0.55 + 0.2 * pulse + 0.2 * post.workMix, 0, 1);
     post.ringOuter.material.opacity = 0.14 + 0.12 * pulse + 0.16 * post.workMix;
@@ -4266,8 +4016,7 @@ function updateSceneAnimations(dt, t) {
       item.halo.material.opacity = item.baseOpacity + 0.08 * Math.sin(t * 1.7 + item.phase);
     }
   }
-  /* 잔잔한 물결 · 숲속 빛줄기 · 꽃가루 */
-  if (waterMat && waterMat.uniforms && waterMat.uniforms.uTime) waterMat.uniforms.uTime.value = t;
+  /* 숲속 빛줄기 · 꽃가루 */
   if (sunbeamMats.length) {
     for (let i = 0; i < sunbeamMats.length; i += 1) {
       const m = sunbeamMats[i];
@@ -4587,13 +4336,12 @@ function onResize() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  for (const refl of [reflector, waterReflector]) {
-    if (!refl) continue;
+  if (reflector) {
     try {
       const pr = Math.min(window.devicePixelRatio || 1, pixelRatioCap());
       const mobile = isMobileViewport();
-      const quality = refl === waterReflector ? (mobile ? 0.45 : 0.7) : mobile ? 0.6 : 0.75;
-      refl
+      const quality = mobile ? 0.6 : 0.75;
+      reflector
         .getRenderTarget()
         .setSize(Math.max(256, Math.round(w * pr * quality)), Math.max(256, Math.round(h * pr * quality)));
     } catch (err) {
